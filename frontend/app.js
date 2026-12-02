@@ -29,6 +29,7 @@ function show(page) {
   banner(null);
   if (page === "dashboard") renderDashboard();
   if (page === "room") renderRoom();
+  if (page === "review") renderReview();
   if (page === "mistakes") renderMistakes();
 }
 document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => show(b.dataset.page)));
@@ -49,45 +50,95 @@ async function loadSession() {
 }
 
 // ---------------------------------------------------------------- dashboard
+const TYPE_LABEL = { conversation: "Conversation", grammar: "Grammar", review: "Review" };
+async function updateDueBadge() {
+  try { const r = await api("/reviews/stats"); $("#dueBadge").innerHTML = r.due ? `<span class="badge">${r.due}</span>` : ""; } catch (e) { /* non-critical */ }
+}
 async function renderDashboard() {
   const el = $("#page-dashboard");
-  let prog = {};
-  try { prog = await api("/progress"); } catch (e) { fail(e); }
-  const s = state.session;
-  const ai = state.status?.ai;
+  let prog = {}, plan = null, week = null, mastery = { topics: [] }, rv = { due: 0, total: 0 };
+  try { [prog, plan, week, mastery, rv] = await Promise.all([api("/progress"), api("/curriculum/today"), api("/curriculum/week"), api("/grammar/mastery"), api("/reviews/stats")]); }
+  catch (e) { fail(e); }
+  const s = state.session, ai = state.status?.ai;
+  const todays = s && s.lesson_date === plan?.date ? s : null;
+  const quota = plan?.quota ? Object.entries(plan.quota).map(([k, v]) => `${v} ${k}`).join(" + ") : "";
   el.innerHTML = `
     <div class="card"><h1>30 minutes today</h1>
-      <p class="muted">Listen, speak, write, get corrected — then retry until it is right.</p>
-      ${ai && !ai.llm ? `<p class="fail">AI integration unavailable: ${esc(ai.reason)}. Lessons can be opened but listening playback uses the browser voice and evaluation is disabled.</p>` : ""}
-      ${s && s.status === "active" ? `
-        <h3>${esc(s.scenario.topic)} <span class="tag">${esc(s.category)}</span><span class="tag">${s.scenario_source === "ai" ? "AI-generated" : "bundled"}</span></h3>
-        <p class="muted small">You: ${esc(s.scenario.learner_role)} · Partner: ${esc(s.scenario.role)}</p>
-        <div class="bar"><i style="width:${(100 * s.done) / s.questions.length}%"></i></div>
-        <p class="small muted">${s.done} of ${s.questions.length} questions done</p>
-        <div class="row"><button class="primary" id="continue">Continue learning</button></div>
-      ` : `
-        <div class="row">
-          <select id="cat"><option value="technical">Technical meeting</option><option value="business">Business meeting</option><option value="daily">Daily conversation</option></select>
-          <label class="small"><input type="checkbox" id="gen" ${ai?.llm ? "" : "disabled"}> Generate new scenario with AI</label>
-          <button class="primary" id="start">Start lesson</button>
-        </div>`}
+      ${ai && !ai.llm ? `<p class="fail">AI integration unavailable: ${esc(ai.reason)}. Grammar exercises and reviews still work; speaking evaluation, TTS and generation need the key.</p>` : ""}
+      ${plan ? `<h3>${esc(plan.weekday)} · ${esc(plan.label)} <span class="tag">${esc(plan.level)}</span></h3>
+        <p class="muted small">Day ${plan.cycle_day} of the 30-day cycle ${quota ? "· plan: " + esc(quota) : ""}${plan.grammar_title ? "· topic: " + esc(plan.grammar_title) + " (chosen from your mistakes and review schedule)" : ""}</p>
+        <div class="week">${(week?.days || []).map((d) => `<div class="day ${d.is_today ? "today" : ""} ${d.completed ? "done" : ""}">${d.weekday}<br>${d.lesson_type === "grammar" ? "Gr" : d.lesson_type === "review" ? "Rev" : "Conv"}${d.completed ? " ✓" : ""}</div>`).join("")}</div>` : ""}
+      <div class="row">
+        ${todays && todays.status === "active" ? `<button class="primary" id="continue">Continue today’s lesson</button>`
+          : todays ? `<span class="pass">Today’s lesson finished ✓</span>`
+          : `<button class="primary" id="startToday">Start today’s lesson</button>
+             <label class="small"><input type="checkbox" id="genToday" ${ai?.llm ? "" : "disabled"}> generate new scenario with AI</label>`}
+        ${rv.due ? `<button class="secondary" id="goReview">Review ${rv.due} due card${rv.due > 1 ? "s" : ""}</button>` : ""}
+      </div>
     </div>
     <div class="grid">
       <div class="stat"><b>${prog.practice_days ?? 0}</b>practice days</div>
       <div class="stat"><b>${prog.finished_sessions ?? 0}</b>lessons finished</div>
       <div class="stat"><b>${prog.avg_listening ?? "–"}</b>avg listening</div>
       <div class="stat"><b>${prog.avg_grammar ?? "–"}</b>avg grammar</div>
-      <div class="stat"><b>${prog.avg_attempt_number ?? "–"}</b>avg attempts</div>
-      <div class="stat"><b>${prog.total_mistakes ?? 0}</b>mistakes logged</div>
+      <div class="stat"><b>${rv.learned}/${rv.total}</b>review cards learned</div>
+      <div class="stat"><b>${week?.profile?.level ?? "–"}</b>adaptive level</div>
     </div>
+    <div class="card" style="margin-top:16px"><h3>Grammar mastery by topic</h3>
+      ${mastery.topics.map((t) => `<div class="row small" style="margin:6px 0"><span style="flex:1;min-width:180px">${esc(t.title)} <span class="muted">(${t.day === "tue" ? "Tue" : "Thu"})</span></span>
+        <div class="meter" style="flex:1"><i style="width:${t.mastery ?? 0}%"></i></div><span class="muted" style="width:90px">${t.mastery == null ? "not started" : t.mastery + "%"}</span></div>`).join("")}
+    </div>
+    <details class="card"><summary>Free practice (outside the schedule)</summary>
+      <div class="row" style="margin-top:10px"><select id="cat"><option value="technical">Technical meeting</option><option value="business">Business meeting</option><option value="daily">Daily conversation</option></select>
+      <button class="secondary" id="start">Start free practice</button></div></details>
     <p class="muted small">${esc(prog.note || "")}</p>`;
   $("#continue")?.addEventListener("click", () => show("room"));
-  $("#start")?.addEventListener("click", async () => {
+  $("#goReview")?.addEventListener("click", () => show("review"));
+  $("#startToday")?.addEventListener("click", async () => {
     try {
-      const s = await post("/sessions", { category: $("#cat").value, generate: $("#gen").checked });
+      const s = await post("/lessons/today", { generate: !!$("#genToday")?.checked });
       localStorage.setItem("sessionId", s.id); state.session = s; state.qIndex = 0; show("room");
     } catch (e) { fail(e); }
   });
+  $("#start")?.addEventListener("click", async () => {
+    try {
+      const s = await post("/sessions", { category: $("#cat").value, generate: false });
+      localStorage.setItem("sessionId", s.id); state.session = s; state.qIndex = 0; show("room");
+    } catch (e) { fail(e); }
+  });
+  updateDueBadge();
+}
+
+// -------------------------------------------------------- spaced-repetition review
+async function renderReview(host = $("#page-review"), onDone) {
+  let data;
+  try { data = await api("/reviews/due?limit=10"); } catch (e) { return fail(e); }
+  const items = data.items; let i = 0;
+  const draw = () => {
+    if (i >= items.length) {
+      host.innerHTML = `<div class="card"><h2>Review</h2><p>${items.length ? "All due cards done ✓" : "Nothing is due right now. Cards appear one day after you make a mistake or meet new vocabulary."}</p>
+        ${data.total_due > items.length ? `<p class="muted small">${data.total_due - items.length} more are due.</p>` : ""}${onDone ? '<button class="primary" id="rdone">Continue</button>' : ""}</div>`;
+      $("#rdone")?.addEventListener("click", onDone); updateDueBadge(); return;
+    }
+    const it = items[i];
+    host.innerHTML = `<div class="card"><h2>Review <span class="muted small">${i + 1}/${items.length} · ${data.total_due} due</span></h2>
+      <span class="tag">${it.kind === "mistake" ? "fix the mistake" : "vocabulary"}</span><p class="qtext">${esc(it.prompt)}</p><p class="muted small">${esc(it.instruction)}</p>
+      <input type="text" id="ra" autocomplete="off" autocapitalize="off"><div id="rres"></div>
+      <div class="row" style="margin-top:12px"><button class="primary" id="rcheck">Check</button></div></div>`;
+    const input = $("#ra"); input.focus();
+    const check = async () => {
+      if (!input.value.trim()) return;
+      try {
+        const r = await post(`/reviews/${it.id}/answer`, { answer: input.value });
+        input.disabled = true;
+        $("#rres").innerHTML = `<div class="item ${r.correct ? "ok" : "no"}"><b>${r.correct ? "Correct ✓" : "Not quite"}</b>${r.correct ? "" : `<div>Expected: <ins>${esc(r.expected)}</ins></div>`}
+          ${r.hint ? `<div class="small muted">${esc(r.hint)}</div>` : ""}<div class="small muted">Next review in ${r.next_due_in_days} day${r.next_due_in_days > 1 ? "s" : ""}.</div></div>`;
+        const b = $("#rcheck"); b.textContent = i + 1 < items.length ? "Next card" : "Finish"; b.onclick = () => { i++; draw(); };
+      } catch (e) { fail(e); }
+    };
+    $("#rcheck").onclick = check; input.onkeydown = (e) => e.key === "Enter" && ($("#rcheck").textContent === "Check" ? check() : $("#rcheck").click());
+  };
+  draw();
 }
 
 // --------------------------------------------------------------- learning room
@@ -107,12 +158,14 @@ async function renderRoom() {
   const s = state.session;
   if (!s) { el.innerHTML = `<div class="card"><p>No active lesson. Start one from the Dashboard.</p></div>`; return; }
   if (s.status === "finished") return renderReport(await api(`/sessions/${s.id}/report`));
+  if (s.lesson_type === "grammar" && s.stage !== "speaking") return renderGrammar(el, s);
+  if (s.lesson_type === "review") return renderWeekly(el, s);
   const q = curQ(), a = curA(), step = taskStep(q, a);
   const names = ["1 · Listen & type", "2 · Speak", "3 · Type it", "Evaluate"];
   el.innerHTML = `
     <div class="card">
-      <div class="row" style="justify-content:space-between"><div><h2>${esc(s.scenario.topic)}</h2>
-      <div class="muted small">${esc(s.scenario.role)} · ${esc(s.scenario.context)}</div></div>
+      <div class="row" style="justify-content:space-between"><div><h2>${esc(q.topic || s.scenario.topic)}</h2>
+      <div class="muted small">${esc(q.role || s.scenario.role)} · ${esc(q.context || s.scenario.context)}</div></div>
       <div class="small muted">Question ${state.qIndex + 1}/${s.questions.length} · attempt ${q.attempts.length || 1}/${q.max_attempts}</div></div>
       <div class="bar" style="margin-top:10px"><i style="width:${(100 * s.done) / s.questions.length}%"></i></div>
     </div>
@@ -289,13 +342,62 @@ function stage5(el, q, a) {
     <div class="row" style="margin-top:12px">
       ${canRetry ? `<button class="primary" id="retry">Retry: rewrite &amp; record again</button>` : ""}
       ${!canRetry && !a.passed && q.status === "weak" ? `<span class="muted small">Maximum attempts reached. Marked as a weakness for later review.</span>` : ""}
-      ${q.status !== "pending" ? `<button class="primary" id="next">${state.qIndex < state.session.questions.length - 1 ? "Next question" : "Finish lesson"}</button>` : ""}
+      ${q.status !== "pending" ? `<button class="primary" id="next">${state.qIndex < state.session.questions.length - 1 ? "Next question" : state.session.lesson_type === "grammar" ? "Continue to the test" : "Finish lesson"}</button>` : ""}
     </div>`;
   $("#retry")?.addEventListener("click", async () => { try { await post(`/questions/${q.id}/retry`); await refresh(); } catch (e) { fail(e); } });
   $("#next")?.addEventListener("click", async () => {
     if (state.qIndex < state.session.questions.length - 1) { state.qIndex++; banner(null); renderRoom(); }
+    else if (state.session.lesson_type === "grammar") { try { await post(`/sessions/${state.session.id}/advance`); await refresh(); } catch (e) { fail(e); } }
     else { try { renderReport(await post(`/sessions/${state.session.id}/finish`)); await loadSession(); } catch (e) { fail(e); } }
   });
+}
+
+
+// ------------------------------------------------------------------ Grammar Day
+const GSTAGES = [["review", "Review old mistakes"], ["lesson", "New topic"], ["exercises", "Guided exercises"], ["speaking", "Speaking"], ["test", "Test"]];
+function renderGrammar(el, s) {
+  const g = s.grammar, st = s.stage, idx = GSTAGES.findIndex((x) => x[0] === st);
+  const head = `<div class="card"><h2>${esc(g.title)}</h2><div class="steps">${GSTAGES.map(([k, n], i) =>
+    `<div class="step ${k === st ? "cur" : i < idx || st === "done" ? "done" : ""}">${n}</div>`).join("")}</div><div id="gbody"></div></div>`;
+  el.innerHTML = head; const body = $("#gbody");
+  const advance = async () => { try { await post(`/sessions/${s.id}/advance`); await refresh(); } catch (e) { fail(e); } };
+  const nextBtn = (label = "Continue", disabled = false) => `<div class="row" style="margin-top:12px"><button class="primary" id="gnext" ${disabled ? "disabled" : ""}>${label}</button></div>`;
+  if (st === "review") {
+    const m = g.old_mistakes;
+    body.innerHTML = `<h3>Warm-up: your recurring mistakes</h3>${m.top_categories.length ? m.top_categories.map((c) => `<span class="tag">${esc(c.category)} ×${c.n}</span>`).join("") : "<p class='muted'>No mistakes recorded yet — a clean slate.</p>"}
+      ${m.recent.map((x) => `<div class="err"><del>${esc(x.original)}</del> → <ins>${esc(x.correction)}</ins><div class="small muted">${esc(x.explanation)}</div></div>`).join("")}${nextBtn()}`;
+  } else if (st === "lesson") {
+    body.innerHTML = `<h3>The rule</h3><ul class="rule">${g.rule.map((r) => `<li>${esc(r)}</li>`).join("")}</ul><h3>Examples</h3>${g.examples.map((e) => `<div class="ver">${esc(e)}</div>`).join("")}${nextBtn("Start exercises")}`;
+  } else if (st === "exercises" || st === "test") {
+    const phase = st === "exercises" ? "guided" : "test", items = g[phase];
+    body.innerHTML = `<h3>${st === "exercises" ? "Guided exercises" : "Final test"}</h3><p class="muted small">Two tries per item; then the answer is shown.</p>` + items.map((it) => `
+      <div class="item ${it.correct ? "ok" : it.revealed ? "no" : ""}" id="it${it.idx}"><div class="qtext" style="font-size:1.1rem">${esc(it.prompt)}</div>
+      ${it.correct || it.revealed ? `<div class="small">${it.correct ? "✓ Correct" : "Answer"}: <ins>${esc(it.expected)}</ins></div><div class="small muted">${esc(it.explanation)}</div>`
+        : `<input type="text" id="in${it.idx}" autocomplete="off" autocapitalize="off" placeholder="Your answer"><div class="row" style="margin-top:8px"><button class="secondary" data-i="${it.idx}">Check</button><span class="small muted" id="fb${it.idx}">${it.tries ? "Try again — attempt " + (it.tries + 1) + "/2" : ""}</span></div>`}</div>`).join("") +
+      nextBtn(st === "exercises" ? "Continue to speaking" : "Finish test", !items.every((i) => i.correct || i.revealed));
+    body.querySelectorAll("button[data-i]").forEach((b) => (b.onclick = async () => {
+      const i = b.dataset.i, v = $("#in" + i).value.trim(); if (!v) return;
+      try { const r = await post(`/sessions/${s.id}/grammar/${phase}/${i}/answer`, { answer: v }); if (!r.correct && !r.revealed) { $("#fb" + i).textContent = r.message; return; } await refresh(); }
+      catch (e) { fail(e); }
+    }));
+  } else if (st === "done") {
+    body.innerHTML = `<h3>All done ✓</h3><p class="muted">Finish to save your grammar mastery and schedule the next review.</p><div class="row"><button class="primary" id="gnext">Finish lesson</button></div>`;
+    $("#gnext").onclick = async () => { try { renderReport(await post(`/sessions/${s.id}/finish`)); await loadSession(); } catch (e) { fail(e); } };
+    return;
+  }
+  const nb = $("#gnext"); if (nb && st !== "done") nb.onclick = advance;
+}
+
+// ------------------------------------------------------------------ Weekly review
+function renderWeekly(el, s) {
+  const w = s.weekly;
+  el.innerHTML = `<div class="card"><h2>Weekly review</h2><div class="grid">
+    <div class="stat"><b>${w.sessions_finished}</b>lessons finished</div><div class="stat"><b>${w.questions_passed}</b>questions passed</div>
+    <div class="stat"><b>${w.questions_weak}</b>weak (retry later)</div><div class="stat"><b>${w.cards_due}</b>cards due</div></div>
+    <h3>Mistake trend</h3>${w.mistake_trend.length ? `<table><tr><th>Category</th><th>This week</th><th>Last week</th></tr>${w.mistake_trend.map((t) => `<tr><td>${esc(t.category)}</td><td>${t.this_week}</td><td>${t.last_week}</td></tr>`).join("")}</table>` : "<p class='muted'>No mistakes logged.</p>"}
+    <div id="wcards" style="margin-top:12px"></div><div class="row" style="margin-top:12px"><button class="primary" id="wfinish">Finish weekly review</button></div></div>`;
+  renderReview($("#wcards"));
+  $("#wfinish").onclick = async () => { try { renderReport(await post(`/sessions/${s.id}/finish`)); await loadSession(); } catch (e) { fail(e); } };
 }
 
 function renderReport(r) {

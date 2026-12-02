@@ -1,7 +1,8 @@
-# English Daily Trainer — Phase 1 MVP
+# English Daily Trainer — Phase 1 + Phase 2
 
-Core learning loop (one conversation, three mandatory tasks, recording, STT, AI evaluation, correction, retry, SQLite persistence).
-Grammar days, RAG, curriculum scheduling, personas and analytics are **not built yet** (Phases 2–5).
+**Phase 1:** core learning loop (three mandatory tasks, recording, STT, AI evaluation, correction, retry, SQLite persistence).
+**Phase 2:** weekly schedule, 50/10/40 ratio balancing, Grammar Day, spaced repetition, error-driven topics, adaptive difficulty, weekly review.
+RAG (Phase 3), personas/pronunciation (Phase 4) and analytics/export (Phase 5) are **not built yet**.
 
 ## Run locally
 ```bash
@@ -42,7 +43,22 @@ Pass = grammar ≥ 80, meaning preserved, no critical errors, speech present. We
 `POST /attempts/{id}/evaluate` · `GET /mistakes` · `GET /progress`.
 Errors: `{"detail":{"code","message"}}` — `503 ai_unavailable`, `502 ai_invalid_output`, `409 task_order`, `422 empty_*`.
 
+## Phase 2 — how it works
+- **Weekly template** (`curriculum.py`): Mon technical · Tue grammar · Wed daily · Thu grammar · Fri technical+business · Sat daily · Sun review. `POST /api/lessons/today` builds the lesson (one per day, idempotent). The 30-day cycle day is shown on the dashboard; content is generated per day, not fixed in advance.
+- **50/10/40 balancing:** per-day *question quotas* are computed from the last 28 days of questions. Fridays split 6 questions between technical/business by largest deficit; single-category days add/remove one question when the rolling share drifts >7 points (after 20 questions). A 4-week simulation lands at 48/11/41 (tested ±5 points). Business is never a fixed weekday.
+- **Grammar Day** (`grammar_bank.py`, `phase2.py`): stages review → rule → guided exercises → **speaking (reuses the 3-task loop + AI evaluation)** → test → finish. Exercises are authored and graded deterministically (2 tries, then the answer is revealed and becomes a review card). 7 topics (Tue: past vs perfect, question formation, linking clauses, articles; Thu: conditionals, modals, prepositions).
+- **Error-driven topic choice:** each topic scores = recent mistakes in its categories + (100 − mastery) + due-for-review + never-practised bonus; the weakest topic in the day's pool wins.
+- **Spaced repetition** (`srs.py`, simplified SM-2, intervals 1 → 3 → ×ease days): every evaluated error and new vocabulary item becomes a card due the next day; wrong answers reset to 1 day. Grammar topic mastery is scheduled the same way. Review page + due badge.
+- **Adaptive difficulty:** after each finished lesson, last 10 closed questions: pass ≥80% and grammar ≥88 → one level up; pass <40% → one level down (B1 → B1+ → B1/B2 → B2− → B2). The level is passed to AI scenario generation; it does not change bundled content.
+- **Weekly review (Sun):** this-week vs last-week mistake trend, pass/weak counts, and the due cards.
+- New API: `GET /curriculum/today|week` · `POST /lessons/today` · `POST /sessions/{id}/advance` · `POST /sessions/{id}/grammar/{guided|test}/{idx}/answer` · `GET /reviews/due|stats` · `POST /reviews/{id}/answer` · `GET /grammar/mastery` · `GET /profile` · `GET /review/weekly`. `?date=YYYY-MM-DD` overrides "today" (used by tests).
+- Phase 1 databases are migrated in place on startup.
+
 ## Known limitations (be honest)
+- Grammar exercises are authored (7 topics × 4 guided + 2 test); AI-generated exercises are not implemented, because deterministic answer keys need human-written alternatives.
+- Bundled scenarios hold only 3–6 questions per category and rotate; use "generate with AI" for variety (needs the key).
+- Error → topic mapping and the mastery formula are heuristics; the "weak/improving/watch" notebook status is a 14-day frequency trend.
+- Mistake cards are graded by fuzzy text similarity (≥85%) against the AI's correction, so a valid but differently-worded fix can be marked wrong.
 - **Pronunciation is not truly assessed.** The "intelligibility" score is a proxy from Whisper segment confidence (`whisper-1` only);
   with other STT models it is `unavailable` and the weights are renormalised. A phoneme-level engine is future work (Phase 4).
 - Fluency is judged from the transcript text, not from timing/pauses in the audio.

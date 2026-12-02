@@ -1,5 +1,6 @@
 import json
 import logging
+from datetime import date
 from pathlib import Path
 from typing import Optional
 
@@ -12,6 +13,8 @@ from .ai import AIInvalidOutput, AIService, AIUnavailable
 from .config import Settings
 from .db import connect, init_db
 from .schemas import EvaluationPayload, ListeningIn, Scenario, SessionIn, WrittenIn
+from . import phase2, srs, curriculum
+from .scenarios import generate_scenario
 from .seed import BUNDLED
 
 log = logging.getLogger("trainer")
@@ -43,6 +46,13 @@ def create_app(settings: Optional[Settings] = None, ai: Optional[AIService] = No
         return Response(json.dumps({"detail": {"code": "ai_invalid_output", "message": str(e)}}),
                         status_code=502, media_type="application/json")
 
+    def insert_questions(c, sid, rows):
+        for i, q in enumerate(rows):
+            c.execute("""INSERT INTO questions(session_id,idx,external_id,text,expected_concepts,grammar_targets,category,topic,role,context)
+                         VALUES (?,?,?,?,?,?,?,?,?,?)""",
+                      (sid, i, f"Q{i + 1:03d}", q["text"], json.dumps(q["expected_concepts"]), json.dumps(q["grammar_targets"]),
+                       q["category"], q["topic"], q["role"], q["context"]))
+
     # ------------------------------------------------------------ helpers
     def weak_categories(c, limit=3):
         rows = c.execute("SELECT category, COUNT(*) n FROM mistakes GROUP BY category ORDER BY n DESC LIMIT ?", (limit,)).fetchall()
@@ -69,6 +79,7 @@ def create_app(settings: Optional[Settings] = None, ai: Optional[AIService] = No
             # The question transcript stays hidden until the listening task is submitted.
             "text": q["text"] if q["revealed"] else None,
             "grammar_targets": json.loads(q["grammar_targets"]), "attempts": attempts,
+            "category": q["category"], "topic": q["topic"], "role": q["role"], "context": q["context"],
             "max_attempts": settings.max_attempts,
         }
 
@@ -78,7 +89,7 @@ def create_app(settings: Optional[Settings] = None, ai: Optional[AIService] = No
             raise err(404, "not_found", "Session not found")
         qs = c.execute("SELECT * FROM questions WHERE session_id=? ORDER BY idx", (sid,)).fetchall()
         sc = json.loads(s["scenario_json"])
-        return {
+        return {**phase2.extras(c, s),
             "id": s["id"], "status": s["status"], "category": s["category"],
             "scenario_source": s["scenario_source"],
             "scenario": {k: sc[k] for k in ("scenario_id", "role", "learner_role", "topic", "context", "objectives", "level")},
@@ -111,24 +122,18 @@ def create_app(settings: Optional[Settings] = None, ai: Optional[AIService] = No
     def create_session(body: SessionIn, c=Depends(db)):
         source = "bundled"
         if body.generate:
-            weak = weak_categories(c)
-            prompt = f"""Create a {body.category} English speaking-practice scenario as a realistic meeting/conversation.
-Level B1-B2. Learner role is an automotive application engineer for technical/business.
-AI persona must react like a real participant: opening, asking for results, challenging, asking for evidence, agreeing next actions.
-Write 5 spoken questions (one or two sentences each, natural spoken English).
-{('Weave in practice for these recurring learner error areas: ' + ', '.join(weak)) if weak else ''}
-Return JSON exactly like: {{"scenario_id":"string","category":"{body.category}","level":"B1-B2","role":"string","learner_role":"string","topic":"string","context":"string","objectives":["string"],"questions":[{{"id":"Q001","question":"string","expected_concepts":["string"],"grammar_targets":["string"]}}]}}"""
-            scenario = ai.structured(prompt, Scenario).model_dump()
+            level = curriculum.get_profile(c, date.today())["level"]
+            scenario = generate_scenario(ai, body.category, 5, level, weak_categories(c))
             source = "ai"
         else:
-            scenario = BUNDLED[body.category]
+            scenario = {**BUNDLED[body.category], "questions": BUNDLED[body.category]["questions"][:5]}
         cur = c.execute("INSERT INTO sessions(category,scenario_json,scenario_source) VALUES (?,?,?)",
                         (body.category, json.dumps(scenario), source))
         sid = cur.lastrowid
-        for i, q in enumerate(scenario["questions"]):
-            c.execute("INSERT INTO questions(session_id,idx,external_id,text,expected_concepts,grammar_targets) VALUES (?,?,?,?,?,?)",
-                      (sid, i, q["id"], q["question"], json.dumps(q.get("expected_concepts", [])),
-                       json.dumps(q.get("grammar_targets", []))))
+        insert_questions(c, sid, [{"text": q["question"], "expected_concepts": q.get("expected_concepts", []),
+                                   "grammar_targets": q.get("grammar_targets", []), "category": body.category,
+                                   "topic": scenario["topic"], "role": scenario["role"], "context": scenario["context"]}
+                                  for q in scenario["questions"]])
         return session_view(c, sid)
 
     @app.get("/api/sessions/active")
@@ -144,6 +149,7 @@ Return JSON exactly like: {{"scenario_id":"string","category":"{body.category}",
     def finish(sid: int, c=Depends(db)):
         view = session_view(c, sid)
         c.execute("UPDATE sessions SET status='finished', finished_at=datetime('now') WHERE id=?", (sid,))
+        phase2.on_finish(c, c.execute("SELECT * FROM sessions WHERE id=?", (sid,)).fetchone())
         return report(c, sid, view)
 
     def report(c, sid, view=None):
@@ -331,6 +337,7 @@ Return JSON exactly like: {{"grammar_score":0,"vocabulary_score":0,"relevance_sc
                       (aid, e["category"], e["severity"], e["original"], e["correction"], e["explanation"]))
         for v in p.new_vocabulary:
             c.execute("INSERT INTO vocabulary(attempt_id,term,note) VALUES (?,?,?)", (aid, v.term, v.note))
+        srs.add_from_evaluation(c, errors, p.new_vocabulary, date.today())
         if passed:
             c.execute("UPDATE questions SET status='passed' WHERE id=?", (q["id"],))
         elif a["attempt_number"] >= settings.max_attempts:
@@ -360,8 +367,9 @@ Return JSON exactly like: {{"grammar_score":0,"vocabulary_score":0,"relevance_sc
         out = []
         for g in groups:
             ex = c.execute("SELECT original, correction, explanation, severity FROM mistakes WHERE category=? ORDER BY id DESC LIMIT 3", (g["category"],)).fetchall()
-            recent = c.execute("SELECT COUNT(*) FROM mistakes WHERE category=? AND id > (SELECT MAX(id)-20 FROM mistakes)", (g["category"],)).fetchone()[0]
-            status = "weak" if g["frequency"] >= 5 and recent >= 3 else "improving" if g["frequency"] >= 2 else "new"
+            recent = c.execute("SELECT COUNT(*) FROM mistakes WHERE category=? AND date(created_at) >= date('now','-14 days')", (g["category"],)).fetchone()[0]
+            prior = c.execute("SELECT COUNT(*) FROM mistakes WHERE category=? AND date(created_at) < date('now','-14 days') AND date(created_at) >= date('now','-28 days')", (g["category"],)).fetchone()[0]
+            status = "weak" if recent >= 3 and recent >= prior else "improving" if prior > recent else "watch"
             out.append({**dict(g), "status": status, "examples": [dict(e) for e in ex]})
         return {"groups": out}
 
@@ -379,6 +387,8 @@ Return JSON exactly like: {{"grammar_score":0,"vocabulary_score":0,"relevance_sc
                 "avg_attempt_number": None if row["r"] is None else round(row["r"], 2),
                 "total_mistakes": c.execute("SELECT COUNT(*) FROM mistakes").fetchone()[0],
                 "note": "Internal progress indicators only; not a CEFR assessment."}
+
+    phase2.register(app, settings, ai, db, err, session_view, insert_questions)
 
     if FRONTEND.exists():
         app.mount("/", StaticFiles(directory=FRONTEND, html=True), name="frontend")

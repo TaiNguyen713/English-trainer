@@ -61,10 +61,71 @@ CREATE TABLE IF NOT EXISTS vocabulary (
 """
 
 
+SCHEMA_V2 = """
+CREATE TABLE IF NOT EXISTS profile (
+  id INTEGER PRIMARY KEY CHECK (id=1),
+  start_date TEXT NOT NULL,
+  difficulty INTEGER NOT NULL DEFAULT 2     -- 1=B1 .. 5=B2
+);
+CREATE TABLE IF NOT EXISTS grammar_results (
+  session_id INTEGER NOT NULL REFERENCES sessions(id),
+  phase TEXT NOT NULL,                      -- guided | test
+  idx INTEGER NOT NULL,
+  tries INTEGER NOT NULL DEFAULT 0,
+  correct INTEGER NOT NULL DEFAULT 0,
+  revealed INTEGER NOT NULL DEFAULT 0,
+  last_answer TEXT,
+  PRIMARY KEY (session_id, phase, idx)
+);
+CREATE TABLE IF NOT EXISTS grammar_mastery (
+  topic TEXT PRIMARY KEY,
+  mastery REAL NOT NULL DEFAULT 0,
+  sessions INTEGER NOT NULL DEFAULT 0,
+  last_practiced TEXT,
+  next_review TEXT,
+  interval_days INTEGER NOT NULL DEFAULT 0,
+  ease REAL NOT NULL DEFAULT 2.3,
+  reps INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS review_items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind TEXT NOT NULL,                       -- mistake | vocab
+  prompt TEXT NOT NULL,
+  answer TEXT NOT NULL,
+  hint TEXT NOT NULL DEFAULT '',
+  category TEXT,
+  due_at TEXT NOT NULL,
+  interval_days INTEGER NOT NULL DEFAULT 0,
+  ease REAL NOT NULL DEFAULT 2.3,
+  reps INTEGER NOT NULL DEFAULT 0,
+  lapses INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE(kind, prompt, answer)
+);
+"""
+
+# Columns added after Phase 1: (table, column, ddl)
+MIGRATIONS = [
+    ("sessions", "lesson_type", "TEXT NOT NULL DEFAULT 'conversation'"),
+    ("sessions", "lesson_date", "TEXT"),
+    ("sessions", "stage", "TEXT"),
+    ("sessions", "plan_json", "TEXT"),
+    ("questions", "category", "TEXT"),
+    ("questions", "topic", "TEXT"),
+    ("questions", "role", "TEXT"),
+    ("questions", "context", "TEXT"),
+]
+
+
 def init_db(path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with connect(path) as c:
         c.executescript(SCHEMA)
+        c.executescript(SCHEMA_V2)
+        for table, col, ddl in MIGRATIONS:  # idempotent upgrade of Phase 1 databases
+            cols = {r["name"] for r in c.execute(f"PRAGMA table_info({table})")}
+            if col not in cols:
+                c.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
 
 
 @contextmanager

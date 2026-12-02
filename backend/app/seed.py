@@ -19,6 +19,8 @@ BUNDLED = {
              "expected_concepts": ["reproduction steps", "frequency"], "grammar_targets": ["question formation", "past simple"]},
             {"id": "Q005", "question": "What would you recommend we do next, and when can we retest?",
              "expected_concepts": ["next action", "deadline"], "grammar_targets": ["modal verbs", "future with will"]},
+            {"id": "Q006", "question": "If the same failure happens again after the fix, what will you check first?",
+             "expected_concepts": ["contingency", "first check"], "grammar_targets": ["first conditional"]},
         ],
     },
     "business": {
@@ -49,6 +51,8 @@ BUNDLED = {
              "expected_concepts": ["past activity", "family"], "grammar_targets": ["past simple"]},
             {"id": "Q003", "question": "Have you ever been to the new shopping centre downtown?",
              "expected_concepts": ["experience"], "grammar_targets": ["present perfect experience"]},
+            {"id": "Q004", "question": "I need a new school bag for my daughter. Where would you suggest I go?",
+             "expected_concepts": ["recommendation", "place"], "grammar_targets": ["modal verbs", "prepositions of place"]},
         ],
     },
 }

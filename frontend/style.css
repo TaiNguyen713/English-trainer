@@ -40,3 +40,14 @@ del{color:var(--bad)}ins{color:var(--ok);text-decoration:none;font-weight:600}
 table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:8px;border-bottom:1px solid var(--line)}
 .pass{color:var(--ok);font-weight:700}.fail{color:var(--bad);font-weight:700}
 @media(max-width:600px){body{font-size:16px}main{padding:12px}.card{padding:14px}}
+
+.week{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin:10px 0}
+.day{border:1px solid var(--line);border-radius:10px;padding:6px 4px;text-align:center;font-size:.8rem;color:var(--mute)}
+.day.today{border-color:var(--accent);background:var(--soft);color:var(--accent);font-weight:600}.day.done{opacity:.6}
+.badge{background:var(--accent);color:var(--accent-ink);border-radius:99px;padding:0 7px;font-size:.75rem}
+.item{border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0}
+.item.ok{border-color:var(--ok)}.item.no{border-color:var(--bad)}
+input[type=text]{font:inherit;font-size:1.05rem;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);width:100%;min-height:46px}
+.meter{height:6px;background:var(--line);border-radius:99px;overflow:hidden;min-width:80px}.meter>i{display:block;height:100%;background:var(--accent)}
+.rule li{margin:4px 0}
+@media(max-width:600px){.week{gap:3px}.day{font-size:.7rem}}
