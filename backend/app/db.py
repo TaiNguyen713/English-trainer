@@ -104,6 +104,43 @@ CREATE TABLE IF NOT EXISTS review_items (
 );
 """
 
+SCHEMA_V3 = """
+CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS documents (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title TEXT NOT NULL,
+  filename TEXT NOT NULL,
+  path TEXT NOT NULL,
+  sha256 TEXT NOT NULL UNIQUE,
+  category TEXT NOT NULL DEFAULT 'general',  -- grammar|vocabulary|general|business|technical|other
+  level TEXT,
+  topic TEXT,
+  status TEXT NOT NULL DEFAULT 'pending',    -- pending|ready|needs_ocr|failed
+  error TEXT,
+  quality_json TEXT,
+  pages INTEGER NOT NULL DEFAULT 0,
+  chunk_count INTEGER NOT NULL DEFAULT 0,
+  local_status TEXT NOT NULL DEFAULT 'none', -- none|indexed|failed
+  embedded INTEGER NOT NULL DEFAULT 0,
+  openai_status TEXT NOT NULL DEFAULT 'none',-- none|indexed|skipped|failed
+  openai_note TEXT,
+  openai_file_id TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS chunks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  document_id INTEGER NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+  ord INTEGER NOT NULL,
+  text TEXT NOT NULL,
+  page INTEGER,
+  page_label TEXT,
+  chapter TEXT,
+  embedding TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_chunks_doc ON chunks(document_id);
+CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(text, tokenize='porter unicode61');
+"""
+
 # Columns added after Phase 1: (table, column, ddl)
 MIGRATIONS = [
     ("sessions", "lesson_type", "TEXT NOT NULL DEFAULT 'conversation'"),
@@ -122,6 +159,7 @@ def init_db(path: Path) -> None:
     with connect(path) as c:
         c.executescript(SCHEMA)
         c.executescript(SCHEMA_V2)
+        c.executescript(SCHEMA_V3)
         for table, col, ddl in MIGRATIONS:  # idempotent upgrade of Phase 1 databases
             cols = {r["name"] for r in c.execute(f"PRAGMA table_info({table})")}
             if col not in cols:

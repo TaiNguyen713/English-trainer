@@ -13,8 +13,9 @@ from .ai import AIInvalidOutput, AIService, AIUnavailable
 from .config import Settings
 from .db import connect, init_db
 from .schemas import EvaluationPayload, ListeningIn, Scenario, SessionIn, WrittenIn
-from . import phase2, srs, curriculum
-from .scenarios import generate_scenario
+from . import library, phase2, srs, curriculum
+from .kb import KnowledgeBase
+from .scenarios import GROUND, generate_scenario
 from .seed import BUNDLED
 
 log = logging.getLogger("trainer")
@@ -28,6 +29,7 @@ def create_app(settings: Optional[Settings] = None, ai: Optional[AIService] = No
     settings.audio_dir.mkdir(parents=True, exist_ok=True)
     init_db(settings.db_path)
     app = FastAPI(title="English Daily Trainer")
+    kb = KnowledgeBase(settings, ai)
 
     def db():
         with connect(settings.db_path) as c:
@@ -93,6 +95,7 @@ def create_app(settings: Optional[Settings] = None, ai: Optional[AIService] = No
             "id": s["id"], "status": s["status"], "category": s["category"],
             "scenario_source": s["scenario_source"],
             "scenario": {k: sc[k] for k in ("scenario_id", "role", "learner_role", "topic", "context", "objectives", "level")},
+            "grounded_on": sc.get("grounded_on", []),
             "questions": [question_view(c, q) for q in qs],
             "done": sum(1 for q in qs if q["status"] != "pending"),
         }
@@ -123,7 +126,7 @@ def create_app(settings: Optional[Settings] = None, ai: Optional[AIService] = No
         source = "bundled"
         if body.generate:
             level = curriculum.get_profile(c, date.today())["level"]
-            scenario = generate_scenario(ai, body.category, 5, level, weak_categories(c))
+            scenario = generate_scenario(ai, body.category, 5, level, weak_categories(c), kb.references(*GROUND[body.category]))
             source = "ai"
         else:
             scenario = {**BUNDLED[body.category], "questions": BUNDLED[body.category]["questions"][:5]}
@@ -388,7 +391,8 @@ Return JSON exactly like: {{"grammar_score":0,"vocabulary_score":0,"relevance_sc
                 "total_mistakes": c.execute("SELECT COUNT(*) FROM mistakes").fetchone()[0],
                 "note": "Internal progress indicators only; not a CEFR assessment."}
 
-    phase2.register(app, settings, ai, db, err, session_view, insert_questions)
+    phase2.register(app, settings, ai, db, err, session_view, insert_questions, kb)
+    library.register(app, settings, kb, err)
 
     if FRONTEND.exists():
         app.mount("/", StaticFiles(directory=FRONTEND, html=True), name="frontend")

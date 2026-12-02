@@ -1,8 +1,9 @@
-# English Daily Trainer — Phase 1 + Phase 2
+# English Daily Trainer — Phases 1–3
 
 **Phase 1:** core learning loop (three mandatory tasks, recording, STT, AI evaluation, correction, retry, SQLite persistence).
 **Phase 2:** weekly schedule, 50/10/40 ratio balancing, Grammar Day, spaced repetition, error-driven topics, adaptive difficulty, weekly review.
-RAG (Phase 3), personas/pronunciation (Phase 4) and analytics/export (Phase 5) are **not built yet**.
+**Phase 3:** Knowledge Library (PDF/DOCX/TXT → parse → chunk → local index **and** OpenAI vector store, cited retrieval, lesson grounding).
+Personas/pronunciation (Phase 4) and analytics/export (Phase 5) are **not built yet**.
 
 ## Run locally
 ```bash
@@ -54,7 +55,35 @@ Errors: `{"detail":{"code","message"}}` — `503 ai_unavailable`, `502 ai_invali
 - New API: `GET /curriculum/today|week` · `POST /lessons/today` · `POST /sessions/{id}/advance` · `POST /sessions/{id}/grammar/{guided|test}/{idx}/answer` · `GET /reviews/due|stats` · `POST /reviews/{id}/answer` · `GET /grammar/mastery` · `GET /profile` · `GET /review/weekly`. `?date=YYYY-MM-DD` overrides "today" (used by tests).
 - Phase 1 databases are migrated in place on startup.
 
+## Phase 3 — Knowledge Library (RAG)
+**Add books:** Library page (upload) · or drop files into `data/library/inbox/` and press *scan folder* · or CLI:
+`python -m backend.app.ingest book.pdf --category grammar --level B1` / `python -m backend.app.ingest --inbox`.
+Duplicates are detected by SHA-256. Categories: grammar, vocabulary, general, business, technical, other.
+
+**Pipeline** (`kb_parse.py`, `kb.py`): parse (PDF per page via pypdf, DOCX headings, TXT) → quality check → chunk (≈900 chars, **never across pages**) → store.
+Metadata is taken only from the file: PDF outline/bookmarks (fallback: "Unit/Chapter N" headings) for chapter, PDF page index and printed page label for page.
+DOCX/TXT have no pages, so `page` is empty — never invented. Citation example: `Oxford Grammar, Unit 4 Past simple, p. 45 (PDF page 47)`.
+
+**Two backends, one `search()`** (`mode=auto|local|openai|hybrid`, results fused with reciprocal-rank fusion):
+| | Local | OpenAI File Search |
+|---|---|---|
+| Index | SQLite FTS5 (BM25, stemming) + embeddings (`EMBED_MODEL`) when a key exists | page-annotated text uploaded to a vector store, file attributes `category/level` |
+| Works offline / without key | keyword search yes | no |
+| Page/chapter | exact (from chunks) | recovered from `[[pN|chapter]]` markers in each returned passage; unknown (`null`) if absent |
+`KB_PROVIDER=local|openai|both` controls what is indexed. Without a key books are still indexed locally; `Re-index → openai` syncs later.
+
+**Quality gate:** scanned/image PDFs (≥50% empty pages) get status `needs_ocr` and are *not* indexed; garbled text (bad OCR/font encoding) raises a warning shown in the UI.
+
+**Where the books are used:** (1) Grammar Day rule screen shows up to 3 short cited excerpts ("From your books"); (2) AI-generated scenarios receive excerpts as grounding (vocabulary/phrasing only, "don't copy") and the session records `grounded_on`; (3) free search in the Library. Excerpts are capped at ~450 characters — the app does not reproduce chapters. Only upload material you are licensed to use.
+
+API: `GET/POST /api/library/documents` · `GET/DELETE /api/library/documents/{id}` · `POST …/{id}/reindex?backend=all|local|openai` · `POST /api/library/scan` · `GET /api/library/search?q&mode&category&level&k` · `GET /api/vocabulary`.
+
 ## Known limitations (be honest)
+- **OpenAI vector store calls are untested against the live API** (no key/network here): `vector_stores.create/files.create_and_poll/search` and attribute filters follow the documented SDK but may need small adjustments. Tests use a fake with the same interface; the local backend is tested with real generated PDFs.
+- No OCR is performed. Run `ocrmypdf` on scanned books first.
+- PDF text extraction depends on the file: multi-column layouts, tables and sidebars can interleave text; chapter detection needs bookmarks or "Unit N" headings.
+- `MIN_SEMANTIC_SIM=0.30` is an untuned starting value; tune it on your real books.
+- Grammar-day excerpts are chosen by topic title + first rule, so quality depends on how your book words that topic. Retrieval does not yet rewrite exercises from the book (Phase 4/5).
 - Grammar exercises are authored (7 topics × 4 guided + 2 test); AI-generated exercises are not implemented, because deterministic answer keys need human-written alternatives.
 - Bundled scenarios hold only 3–6 questions per category and rotate; use "generate with AI" for variety (needs the key).
 - Error → topic mapping and the mastery formula are heuristics; the "weak/improving/watch" notebook status is a 14-day frequency trend.

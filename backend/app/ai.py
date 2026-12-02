@@ -95,3 +95,60 @@ class AIService:
             return (r.text or "").strip(), None
         except Exception as e:
             raise AIUnavailable(f"Transcription failed: {type(e).__name__}: {e}") from e
+
+    # ---- embeddings ---------------------------------------------------------
+    def embed(self, texts: list[str]) -> list[list[float]]:
+        out: list[list[float]] = []
+        try:
+            for i in range(0, len(texts), 64):
+                r = self._c().embeddings.create(model=self.s.embed_model, input=texts[i:i + 64])
+                out += [d.embedding for d in r.data]
+            return out
+        except AIUnavailable:
+            raise
+        except Exception as e:
+            raise AIUnavailable(f"Embedding request failed: {type(e).__name__}: {e}") from e
+
+    # ---- OpenAI vector store (File Search) -----------------------------------
+    def vs_create(self, name: str) -> str:
+        try:
+            return self._c().vector_stores.create(name=name).id
+        except AIUnavailable:
+            raise
+        except Exception as e:
+            raise AIUnavailable(f"Vector store creation failed: {type(e).__name__}: {e}") from e
+
+    def vs_add(self, vs_id: str, filename: str, data: bytes, attributes: dict) -> str:
+        c = self._c()
+        try:
+            f = c.files.create(file=(filename, data), purpose="assistants")
+            vf = c.vector_stores.files.create_and_poll(vector_store_id=vs_id, file_id=f.id, attributes=attributes)
+            if getattr(vf, "status", "completed") != "completed":
+                raise RuntimeError(f"indexing status: {vf.status}")
+            return f.id
+        except Exception as e:
+            raise AIUnavailable(f"Vector store upload failed: {type(e).__name__}: {e}") from e
+
+    def vs_search(self, vs_id: str, query: str, k: int, filters: Optional[dict] = None) -> list[dict]:
+        try:
+            kwargs = {"vector_store_id": vs_id, "query": query, "max_num_results": k}
+            if filters:
+                kwargs["filters"] = filters
+            r = self._c().vector_stores.search(**kwargs)
+            out = []
+            for it in r.data:
+                text = "\n".join(getattr(p, "text", "") for p in (it.content or []))
+                out.append({"file_id": it.file_id, "filename": it.filename, "score": float(it.score or 0),
+                            "attributes": dict(it.attributes or {}), "text": text})
+            return out
+        except AIUnavailable:
+            raise
+        except Exception as e:
+            raise AIUnavailable(f"Vector store search failed: {type(e).__name__}: {e}") from e
+
+    def vs_delete_file(self, vs_id: str, file_id: str) -> None:
+        try:
+            self._c().vector_stores.files.delete(file_id, vector_store_id=vs_id)
+            self._c().files.delete(file_id)
+        except Exception as e:
+            log.warning("vector store delete failed: %s", e)

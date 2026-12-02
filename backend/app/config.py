@@ -25,10 +25,21 @@ class Settings:
     max_attempts: int = 3
     data_dir: Path = Path("./data")
     grammar_pass: int = 80
+    embed_model: str = "text-embedding-3-small"
+    kb_provider: str = "both"        # local | openai | both
+    max_upload_mb: int = 200
 
     @property
     def db_path(self) -> Path:
         return self.data_dir / "trainer.sqlite3"
+
+    @property
+    def library_dir(self) -> Path:
+        return self.data_dir / "library"
+
+    @property
+    def inbox_dir(self) -> Path:
+        return self.library_dir / "inbox"
 
     @property
     def audio_dir(self) -> Path:
@@ -47,4 +58,7 @@ class Settings:
             retain_audio=e("RETAIN_AUDIO", "true").lower() == "true",
             max_attempts=int(e("MAX_ATTEMPTS", "3")),
             data_dir=Path(e("DATA_DIR", "./data")),
+            embed_model=e("EMBED_MODEL", "text-embedding-3-small"),
+            kb_provider=e("KB_PROVIDER", "both").lower(),
+            max_upload_mb=int(e("MAX_UPLOAD_MB", "200")),
         )

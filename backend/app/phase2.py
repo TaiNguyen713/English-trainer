@@ -9,7 +9,7 @@ from pydantic import BaseModel
 
 from . import curriculum, srs
 from .grammar_bank import TOPICS
-from .scenarios import bundled_scenario, generate_scenario
+from .scenarios import GROUND, bundled_scenario, generate_scenario
 
 STAGES = ["review", "lesson", "exercises", "speaking", "test", "done"]
 
@@ -52,6 +52,7 @@ def grammar_block(c, s) -> Optional[dict]:
         "SELECT original, correction, explanation FROM mistakes ORDER BY id DESC LIMIT 4")]
     return {"topic": plan["grammar_topic"], "title": t["title"], "rule": t["rule"], "examples": t["examples"],
             "guided": _items(c, s["id"], "guided", t["guided"]), "test": _items(c, s["id"], "test", t["test"]),
+            "references": plan.get("references", []),
             "old_mistakes": {"top_categories": [dict(r) for r in weak], "recent": examples}}
 
 
@@ -111,7 +112,7 @@ def on_finish(c, s) -> None:
 
 
 # ------------------------------------------------------------------ routes
-def register(app, settings, ai, db, err, session_view, insert_questions):
+def register(app, settings, ai, db, err, session_view, insert_questions, kb=None):
     def lesson_view(c, row):
         return session_view(c, row["id"])
 
@@ -138,7 +139,7 @@ def register(app, settings, ai, db, err, session_view, insert_questions):
         if ltype == "conversation":
             for cat, n in plan["quota"].items():
                 if body.generate:
-                    sc, source = generate_scenario(ai, cat, n, plan["level"], weak), "ai"
+                    sc, source = generate_scenario(ai, cat, n, plan["level"], weak, kb.references(*GROUND[cat]) if kb else []), "ai"
                 else:
                     seen = c.execute("SELECT COUNT(*) FROM questions WHERE category=?", (cat,)).fetchone()[0]
                     sc = bundled_scenario(cat, n, seen)
@@ -151,6 +152,7 @@ def register(app, settings, ai, db, err, session_view, insert_questions):
         elif ltype == "grammar":
             t = TOPICS[plan["grammar_topic"]]
             category = "grammar"
+            plan["references"] = kb.references(f"{t['title']} {t['rule'][0]}", "grammar") if kb else []
             primary = {"scenario_id": "GRAM_" + plan["grammar_topic"], "category": "grammar", "level": plan["level"],
                        "role": "Grammar coach", "learner_role": "Learner", "topic": t["title"],
                        "context": "Grammar Day: learn the rule, practise it, then use it when speaking.", "objectives": t["rule"][:1], "questions": []}

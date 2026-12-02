@@ -30,6 +30,7 @@ function show(page) {
   if (page === "dashboard") renderDashboard();
   if (page === "room") renderRoom();
   if (page === "review") renderReview();
+  if (page === "library") renderLibrary();
   if (page === "mistakes") renderMistakes();
 }
 document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => show(b.dataset.page)));
@@ -165,7 +166,8 @@ async function renderRoom() {
   el.innerHTML = `
     <div class="card">
       <div class="row" style="justify-content:space-between"><div><h2>${esc(q.topic || s.scenario.topic)}</h2>
-      <div class="muted small">${esc(q.role || s.scenario.role)} · ${esc(q.context || s.scenario.context)}</div></div>
+      <div class="muted small">${esc(q.role || s.scenario.role)} · ${esc(q.context || s.scenario.context)}</div>
+      ${s.grounded_on?.length ? `<div class="muted small">Based on your books: ${s.grounded_on.map(esc).join("; ")}</div>` : ""}</div>
       <div class="small muted">Question ${state.qIndex + 1}/${s.questions.length} · attempt ${q.attempts.length || 1}/${q.max_attempts}</div></div>
       <div class="bar" style="margin-top:10px"><i style="width:${(100 * s.done) / s.questions.length}%"></i></div>
     </div>
@@ -367,7 +369,8 @@ function renderGrammar(el, s) {
     body.innerHTML = `<h3>Warm-up: your recurring mistakes</h3>${m.top_categories.length ? m.top_categories.map((c) => `<span class="tag">${esc(c.category)} ×${c.n}</span>`).join("") : "<p class='muted'>No mistakes recorded yet — a clean slate.</p>"}
       ${m.recent.map((x) => `<div class="err"><del>${esc(x.original)}</del> → <ins>${esc(x.correction)}</ins><div class="small muted">${esc(x.explanation)}</div></div>`).join("")}${nextBtn()}`;
   } else if (st === "lesson") {
-    body.innerHTML = `<h3>The rule</h3><ul class="rule">${g.rule.map((r) => `<li>${esc(r)}</li>`).join("")}</ul><h3>Examples</h3>${g.examples.map((e) => `<div class="ver">${esc(e)}</div>`).join("")}${nextBtn("Start exercises")}`;
+    body.innerHTML = `<h3>The rule</h3><ul class="rule">${g.rule.map((r) => `<li>${esc(r)}</li>`).join("")}</ul><h3>Examples</h3>${g.examples.map((e) => `<div class="ver">${esc(e)}</div>`).join("")}
+      ${g.references?.length ? `<h3>From your books</h3><p class="muted small">Short excerpts for reference — open the book for the full explanation.</p>${g.references.map((r) => `<div class="ver"><div class="small muted">📖 ${esc(r.citation)}</div>${esc(r.snippet)}</div>`).join("")}` : ""}${nextBtn("Start exercises")}`;
   } else if (st === "exercises" || st === "test") {
     const phase = st === "exercises" ? "guided" : "test", items = g[phase];
     body.innerHTML = `<h3>${st === "exercises" ? "Guided exercises" : "Final test"}</h3><p class="muted small">Two tries per item; then the answer is shown.</p>` + items.map((it) => `
@@ -420,6 +423,65 @@ async function refresh() {
   const id = state.session.id;
   state.session = await api("/sessions/" + id);
   renderRoom();
+}
+
+
+// ---------------------------------------------------------------- Knowledge Library
+let libTimer;
+const STATUS_TXT = { ready: "ready", pending: "processing…", needs_ocr: "needs OCR", failed: "failed" };
+async function renderLibrary() {
+  clearTimeout(libTimer);
+  const el = $("#page-library");
+  let data, vocab = { terms: [] };
+  try { [data, vocab] = await Promise.all([api("/library/documents"), api("/vocabulary")]); } catch (e) { return fail(e); }
+  const busy = data.documents.some((d) => d.status === "pending");
+  const bk = (d) => `<span class="tag">local: ${esc(d.local_status)}${d.embedded ? " + vectors" : ""}</span><span class="tag" title="${esc(d.openai_note || "")}">OpenAI: ${esc(d.openai_status)}</span>`;
+  el.innerHTML = `
+    <div class="card"><h2>Knowledge Library</h2>
+      <p class="muted small">Add your own books (PDF, DOCX, TXT). They are indexed locally (keyword + semantic) and, when an API key is set, in an OpenAI vector store. Lessons use short cited excerpts only. Make sure you have the right to use each file. Provider: <b>${esc(data.provider)}</b>${data.openai_available ? "" : " · OpenAI unavailable (no key) — local search only"}.</p>
+      <form id="up" class="row"><input type="file" id="file" accept=".pdf,.docx,.txt,.md" required>
+        <select id="ucat"><option>grammar</option><option>vocabulary</option><option>general</option><option>business</option><option>technical</option><option>other</option></select>
+        <select id="ulvl"><option value="">any level</option><option>B1</option><option>B2</option><option>C1</option></select>
+        <input type="text" id="utitle" placeholder="Title (optional)" style="max-width:240px"><button class="primary" id="ubtn">Upload &amp; index</button></form>
+      <p class="muted small">Or drop files in <code>${esc(data.inbox)}</code> and <button class="secondary" id="scan" style="min-height:36px;padding:4px 12px">scan folder</button></p></div>
+    <div class="card"><h3>Documents (${data.documents.length})</h3>${data.documents.length ? data.documents.map((d) => `
+      <div class="item ${d.status === "ready" ? "ok" : d.status === "pending" ? "" : "no"}"><b>${esc(d.title)}</b> <span class="tag">${esc(d.category)}</span>${d.level ? `<span class="tag">${esc(d.level)}</span>` : ""}
+        <span class="tag">${STATUS_TXT[d.status] || d.status}</span>
+        <div class="small muted">${d.pages} pages · ${d.chunk_count} passages · ${bk(d)}</div>
+        ${d.error ? `<div class="small fail">${esc(d.error)}</div>` : ""}${(d.quality?.warnings || []).filter((w) => w !== d.error).map((w) => `<div class="small" style="color:var(--warn)">⚠ ${esc(w)}</div>`).join("")}
+        ${d.openai_note ? `<div class="small muted">${esc(d.openai_note)}</div>` : ""}
+        <div class="row" style="margin-top:6px"><button class="secondary" data-act="reindex" data-id="${d.id}" style="min-height:36px;padding:4px 12px">Re-index</button>
+        <button class="secondary" data-act="del" data-id="${d.id}" style="min-height:36px;padding:4px 12px">Delete</button></div></div>`).join("") : "<p class='muted'>No books yet. Add your first PDF above.</p>"}</div>
+    <div class="card"><h3>Search your books</h3><div class="row"><input type="text" id="sq" placeholder="e.g. present perfect for experience" style="flex:1;min-width:200px">
+      <select id="smode"><option value="auto">auto</option><option value="hybrid">hybrid (local + OpenAI)</option><option value="local">local only</option><option value="openai">OpenAI only</option></select>
+      <button class="primary" id="sgo">Search</button></div><div id="sres"></div></div>
+    <div class="card"><h3>My vocabulary (${vocab.terms.length})</h3>${vocab.terms.length ? `<table>${vocab.terms.map((t) => `<tr><td><b>${esc(t.term)}</b></td><td class="muted">${esc(t.note)}</td><td class="small muted">${t.first_seen}</td></tr>`).join("")}</table>` : "<p class='muted'>Terms from your lessons will collect here.</p>"}</div>`;
+  $("#up").onsubmit = async (ev) => {
+    ev.preventDefault(); const f = $("#file").files[0]; if (!f) return;
+    const fd = new FormData(); fd.append("file", f); fd.append("category", $("#ucat").value); fd.append("level", $("#ulvl").value); fd.append("title", $("#utitle").value);
+    $("#ubtn").disabled = true; $("#ubtn").textContent = "Uploading…";
+    try { const r = await api("/library/documents", { method: "POST", body: fd }); banner(r.duplicate ? "That file is already in the library." : "Uploaded — indexing in the background.", "info"); }
+    catch (e) { fail(e); }
+    renderLibrary();
+  };
+  $("#scan").onclick = async () => { try { const r = await post(`/library/scan?category=${$("#ucat").value}`); banner(r.files_found.length ? `Indexing ${r.files_found.length} file(s) from the inbox…` : "The inbox folder is empty.", "info"); setTimeout(renderLibrary, 800); } catch (e) { fail(e); } };
+  el.querySelectorAll("button[data-act]").forEach((b) => (b.onclick = async () => {
+    try {
+      if (b.dataset.act === "del") { if (!confirm("Delete this book and its index?")) return; await api(`/library/documents/${b.dataset.id}`, { method: "DELETE" }); }
+      else await post(`/library/documents/${b.dataset.id}/reindex`);
+      renderLibrary();
+    } catch (e) { fail(e); }
+  }));
+  const search = async () => {
+    const q = $("#sq").value.trim(); if (q.length < 2) return;
+    try {
+      const r = await api(`/library/search?q=${encodeURIComponent(q)}&mode=${$("#smode").value}`);
+      $("#sres").innerHTML = (r.notes.length ? r.notes.map((n) => `<p class="small muted">ℹ ${esc(n)}</p>`).join("") : "") +
+        (r.results.length ? r.results.map((x) => `<div class="ver"><div class="small muted">📖 ${esc(x.citation)} ${(x.backends || [x.backend]).map((b) => `<span class="tag">${esc(b)}</span>`).join("")}</div>${esc(x.snippet)}</div>`).join("") : "<p class='muted'>No matching passages.</p>");
+    } catch (e) { fail(e); }
+  };
+  $("#sgo").onclick = search; $("#sq").onkeydown = (e) => e.key === "Enter" && search();
+  if (busy) libTimer = setTimeout(() => !$("#page-library").hidden && renderLibrary(), 3000);
 }
 
 // ------------------------------------------------------------ mistake notebook

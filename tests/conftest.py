@@ -13,6 +13,8 @@ class FakeAI(AIService):
         super().__init__(settings)
         self.up, self.eval_payload, self.transcript, self.conf, self.bad_json = up, None, "The ECU did not respond.", -0.2, False
         self.calls = 0
+        self.last_prompt = ""
+        self.vs_files, self.vs_deleted, self.vs_fail = {}, [], False
 
     @property
     def available(self):
@@ -20,6 +22,7 @@ class FakeAI(AIService):
 
     def structured(self, prompt, model_cls, retries=2):
         self.calls += 1
+        self.last_prompt = prompt
         if not self.up:
             raise AIUnavailable("down")
         if self.bad_json:
@@ -30,6 +33,49 @@ class FakeAI(AIService):
         if not self.up:
             raise AIUnavailable("down")
         return b"ID3fake-mp3"
+
+    # ---- embeddings / vector store doubles (TEST ONLY) ----
+    @staticmethod
+    def _vec(t):
+        import re, zlib
+        v = [0.0] * 2048
+        for w in re.findall(r"[a-z]+", t.lower()):
+            v[zlib.crc32(w.encode()) % 2048] += 1.0   # deterministic across processes
+        return v
+
+    def embed(self, texts):
+        if not self.up:
+            raise AIUnavailable("down")
+        return [self._vec(t) for t in texts]
+
+    def vs_create(self, name):
+        if not self.up:
+            raise AIUnavailable("down")
+        return "vs_test"
+
+    def vs_add(self, vs_id, filename, data, attributes):
+        if not self.up or self.vs_fail:
+            raise AIUnavailable("Vector store upload failed: simulated")
+        fid = f"file_{len(self.vs_files) + 1}"
+        self.vs_files[fid] = (filename, data.decode(), attributes)
+        return fid
+
+    def vs_search(self, vs_id, query, k, filters=None):
+        if not self.up:
+            raise AIUnavailable("down")
+        want = set(query.lower().split())
+        out = []
+        for fid, (fn, text, attrs) in self.vs_files.items():
+            if filters and filters.get("type") == "eq" and attrs.get(filters["key"]) != filters["value"]:
+                continue
+            for para in text.split("\n\n"):
+                s = len(want & set(para.lower().split()))
+                if s:
+                    out.append({"file_id": fid, "filename": fn, "score": s / 10, "attributes": attrs, "text": para})
+        return sorted(out, key=lambda r: -r["score"])[:k]
+
+    def vs_delete_file(self, vs_id, file_id):
+        self.vs_deleted.append(file_id)
 
     def transcribe(self, audio, filename):
         if not self.up:
@@ -65,3 +111,17 @@ def listen(client, q, typed=None):
 
 def audio(client, aid, data=b"RIFFxxxxwebm"):
     return client.post(f"/api/attempts/{aid}/audio", files={"audio": ("a.webm", data, "audio/webm")})
+
+
+def make_pdf(chapters, blank=False):
+    """Real PDF bytes: chapters = [(title, text)], one page per chapter, with an outline."""
+    from fpdf import FPDF
+    pdf = FPDF()
+    for title, text in chapters:
+        pdf.add_page()
+        pdf.set_font("Helvetica", size=12)
+        if title:
+            pdf.start_section(title)
+        if not blank:
+            pdf.multi_cell(0, 8, text)
+    return bytes(pdf.output())
