@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>English Daily Trainer</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">English Daily <span class="lvl">B1 → B2</span></div>
+  <nav>
+    <button data-page="dashboard" class="active">Dashboard</button>
+    <button data-page="room">Learning Room</button>
+    <button data-page="mistakes">Mistake Notebook</button>
+  </nav>
+</header>
+<div id="banner" class="banner" hidden></div>
+<main>
+  <section id="page-dashboard" class="page"></section>
+  <section id="page-room" class="page" hidden></section>
+  <section id="page-mistakes" class="page" hidden></section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

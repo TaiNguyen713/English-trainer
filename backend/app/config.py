@@ -1,0 +1,50 @@
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+
+def _load_dotenv(path: Path) -> None:
+    if not path.exists():
+        return
+    for line in path.read_text().splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
+
+
+@dataclass
+class Settings:
+    openai_api_key: str = ""
+    llm_model: str = "gpt-4.1-mini"
+    stt_model: str = "whisper-1"
+    tts_model: str = "gpt-4o-mini-tts"
+    tts_voice: str = "alloy"
+    retain_audio: bool = True
+    max_attempts: int = 3
+    data_dir: Path = Path("./data")
+    grammar_pass: int = 80
+
+    @property
+    def db_path(self) -> Path:
+        return self.data_dir / "trainer.sqlite3"
+
+    @property
+    def audio_dir(self) -> Path:
+        return self.data_dir / "audio"
+
+    @classmethod
+    def from_env(cls) -> "Settings":
+        _load_dotenv(Path(__file__).resolve().parents[2] / ".env")
+        e = os.environ.get
+        return cls(
+            openai_api_key=e("OPENAI_API_KEY", ""),
+            llm_model=e("LLM_MODEL", "gpt-4.1-mini"),
+            stt_model=e("STT_MODEL", "whisper-1"),
+            tts_model=e("TTS_MODEL", "gpt-4o-mini-tts"),
+            tts_voice=e("TTS_VOICE", "alloy"),
+            retain_audio=e("RETAIN_AUDIO", "true").lower() == "true",
+            max_attempts=int(e("MAX_ATTEMPTS", "3")),
+            data_dir=Path(e("DATA_DIR", "./data")),
+        )
