@@ -28,6 +28,7 @@ class Settings:
     embed_model: str = "text-embedding-3-small"
     kb_provider: str = "both"        # local | openai | both
     max_upload_mb: int = 200
+    app_password: str = ""          # empty = no login (localhost only!)
 
     @property
     def db_path(self) -> Path:
@@ -61,4 +62,5 @@ class Settings:
             embed_model=e("EMBED_MODEL", "text-embedding-3-small"),
             kb_provider=e("KB_PROVIDER", "both").lower(),
             max_upload_mb=int(e("MAX_UPLOAD_MB", "200")),
+            app_password=e("APP_PASSWORD", ""),
         )

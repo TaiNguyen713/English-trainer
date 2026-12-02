@@ -5,6 +5,8 @@
 **Phase 3:** Knowledge Library (PDF/DOCX/TXT → parse → chunk → local index **and** OpenAI vector store, cited retrieval, lesson grounding).
 Personas/pronunciation (Phase 4) and analytics/export (Phase 5) are **not built yet**.
 
+> **Học trên điện thoại / tablet / laptop:** xem [DEPLOY.md](DEPLOY.md) (HTTPS, mật khẩu, PWA, Docker).
+
 ## Run locally
 ```bash
 cd english-daily-trainer
@@ -92,6 +94,6 @@ API: `GET/POST /api/library/documents` · `GET/DELETE /api/library/documents/{id
   with other STT models it is `unavailable` and the weights are renormalised. A phoneme-level engine is future work (Phase 4).
 - Fluency is judged from the transcript text, not from timing/pauses in the audio.
 - Adaptive "similar question with different wording" on retry is not implemented; retry re-asks the same question.
-- Single user, no auth, no consent screen beyond `RETAIN_AUDIO`. Mistake status (weak/improving/new) is a simple frequency heuristic.
+- Single user. Optional shared password (`APP_PASSWORD`, rate-limited, HMAC cookie) — no per-user accounts, no consent screen beyond `RETAIN_AUDIO`. Mistake status (weak/improving/new) is a simple frequency heuristic.
 - Not run against the live OpenAI API in this build environment (no key/network): prompts, model names and SDK calls are unverified live. Tests use a fake AI.
 - Scores are internal indicators, not CEFR.

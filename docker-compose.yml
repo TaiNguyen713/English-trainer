@@ -1,0 +1,26 @@
+# Always-on deployment with automatic HTTPS (needed for the microphone on phones/tablets).
+#   1. Point a DNS name at the server, open ports 80 and 443.
+#   2. cp .env.example .env  -> set OPENAI_API_KEY and APP_PASSWORD, and DOMAIN=english.example.com
+#   3. docker compose up -d --build
+services:
+  app:
+    build: .
+    env_file: .env
+    environment:
+      DATA_DIR: /data
+    volumes:
+      - app-data:/data           # SQLite database, recordings, uploaded books
+    restart: unless-stopped
+  caddy:
+    image: caddy:2
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on: [app]
+    restart: unless-stopped
+volumes:
+  app-data:
+  caddy-data:

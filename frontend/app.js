@@ -9,6 +9,7 @@ async function api(path, opts = {}) {
   try { res = await fetch("/api" + path, opts); }
   catch (e) { throw { code: "network", message: "Cannot reach the server. Check that the backend is running." }; }
   const body = await res.json().catch(() => ({}));
+  if (res.status === 401 && body.detail?.code === "auth_required") { showLogin(); throw { code: "auth_required", message: "Please sign in." }; }
   if (!res.ok) throw { status: res.status, ...(body.detail && typeof body.detail === "object" ? body.detail : { message: body.detail || res.statusText }) };
   return body;
 }
@@ -496,8 +497,26 @@ async function renderMistakes() {
   } catch (e) { fail(e); }
 }
 
-(async function init() {
-  try { state.status = await api("/status"); } catch (e) { fail(e); }
+function showLogin() {
+  const el = $("#login");
+  el.hidden = false;
+  el.innerHTML = `<form id="lf"><h2>English Daily</h2><p class="muted small">Enter your password to continue.</p>
+    <input type="password" id="pw" autocomplete="current-password" placeholder="Password" style="width:100%;font:inherit;font-size:1.05rem;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)">
+    <p id="lerr" class="fail small"></p><button class="primary" style="width:100%">Sign in</button></form>`;
+  $("#pw").focus();
+  $("#lf").onsubmit = async (ev) => {
+    ev.preventDefault();
+    try { await post("/auth/login", { password: $("#pw").value }); el.hidden = true; init(); }
+    catch (e) { $("#lerr").textContent = e.message || "Sign-in failed."; }
+  };
+}
+async function init() {
+  try {
+    const me = await api("/auth/me");
+    if (me.auth_required && !me.authenticated) return showLogin();
+  } catch (e) { return fail(e); }
+  try { state.status = await api("/status"); } catch (e) { return fail(e); }
   await loadSession();
   show("dashboard");
-})();
+}
+init();

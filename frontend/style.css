@@ -51,3 +51,10 @@ input[type=text]{font:inherit;font-size:1.05rem;padding:10px;border-radius:10px;
 .meter{height:6px;background:var(--line);border-radius:99px;overflow:hidden;min-width:80px}.meter>i{display:block;height:100%;background:var(--accent)}
 .rule li{margin:4px 0}
 @media(max-width:600px){.week{gap:3px}.day{font-size:.7rem}}
+
+.login{position:fixed;inset:0;background:var(--bg);display:flex;align-items:center;justify-content:center;z-index:10;padding:16px}
+.login form{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:24px;width:100%;max-width:360px}
+.top{padding-top:max(12px,env(safe-area-inset-top));padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
+main{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
+@media(min-width:1100px){main{max-width:1000px}}
+.login[hidden]{display:none}

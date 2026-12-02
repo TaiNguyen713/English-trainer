@@ -13,7 +13,7 @@ from .ai import AIInvalidOutput, AIService, AIUnavailable
 from .config import Settings
 from .db import connect, init_db
 from .schemas import EvaluationPayload, ListeningIn, Scenario, SessionIn, WrittenIn
-from . import library, phase2, srs, curriculum
+from . import auth, library, phase2, srs, curriculum
 from .kb import KnowledgeBase
 from .scenarios import GROUND, generate_scenario
 from .seed import BUNDLED
@@ -30,6 +30,7 @@ def create_app(settings: Optional[Settings] = None, ai: Optional[AIService] = No
     init_db(settings.db_path)
     app = FastAPI(title="English Daily Trainer")
     kb = KnowledgeBase(settings, ai)
+    auth.install(app, settings)
 
     def db():
         with connect(settings.db_path) as c:
