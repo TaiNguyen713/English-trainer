@@ -1,0 +1,47 @@
+name: Build Windows exe
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt pyinstaller
+      - run: python -m pytest -q
+      - run: pyinstaller english_trainer.spec --noconfirm
+      - name: Smoke test the built exe
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath dist\EnglishDailyTrainer.exe -PassThru
+          $ok = $false
+          foreach ($i in 1..30) {
+            Start-Sleep 2
+            try { $r = Invoke-RestMethod http://127.0.0.1:8000/api/status; if ($r.ai) { $ok = $true; break } } catch {}
+          }
+          if ($ok) { $page = Invoke-WebRequest http://127.0.0.1:8000/ -UseBasicParsing; if ($page.Content -notmatch "English Daily Trainer") { $ok = $false } }
+          Stop-Process -Id $p.Id -Force
+          if (-not $ok) { throw "The exe did not serve the app within 60 seconds" }
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force EnglishDailyTrainer | Out-Null
+          Copy-Item dist\EnglishDailyTrainer.exe EnglishDailyTrainer\
+          Copy-Item windows\README-WINDOWS.txt EnglishDailyTrainer\
+          Compress-Archive -Path EnglishDailyTrainer -DestinationPath EnglishDailyTrainer-windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EnglishDailyTrainer-windows
+          path: EnglishDailyTrainer-windows.zip
+      - name: Attach to release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: EnglishDailyTrainer-windows.zip

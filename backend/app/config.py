@@ -2,6 +2,8 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from .paths import FROZEN, bundle_root, user_data_dir
+
 
 def _load_dotenv(path: Path) -> None:
     if not path.exists():
@@ -48,7 +50,7 @@ class Settings:
 
     @classmethod
     def from_env(cls) -> "Settings":
-        _load_dotenv(Path(__file__).resolve().parents[2] / ".env")
+        _load_dotenv((user_data_dir() if FROZEN else bundle_root()) / ".env")
         e = os.environ.get
         return cls(
             openai_api_key=e("OPENAI_API_KEY", ""),
@@ -58,7 +60,7 @@ class Settings:
             tts_voice=e("TTS_VOICE", "alloy"),
             retain_audio=e("RETAIN_AUDIO", "true").lower() == "true",
             max_attempts=int(e("MAX_ATTEMPTS", "3")),
-            data_dir=Path(e("DATA_DIR", "./data")),
+            data_dir=Path(e("DATA_DIR", str(user_data_dir() / "data") if FROZEN else "./data")),
             embed_model=e("EMBED_MODEL", "text-embedding-3-small"),
             kb_provider=e("KB_PROVIDER", "both").lower(),
             max_upload_mb=int(e("MAX_UPLOAD_MB", "200")),

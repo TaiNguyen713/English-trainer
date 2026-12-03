@@ -15,11 +15,12 @@ from .db import connect, init_db
 from .schemas import EvaluationPayload, ListeningIn, Scenario, SessionIn, WrittenIn
 from . import auth, library, phase2, srs, curriculum
 from .kb import KnowledgeBase
+from .paths import bundle_root
 from .scenarios import GROUND, generate_scenario
 from .seed import BUNDLED
 
 log = logging.getLogger("trainer")
-FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
+FRONTEND = bundle_root() / "frontend"
 MAX_AUDIO_BYTES = 25 * 1024 * 1024
 
 
