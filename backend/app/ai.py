@@ -39,11 +39,28 @@ class AIService:
     def status(self) -> dict:
         ok = self.available
         return {"llm": ok, "stt": ok, "tts": ok,
-                "reason": None if ok else "OPENAI_API_KEY is not set on the backend"}
+                "reason": None if ok else "No API key yet. Add one in Settings."}
+
+    def set_key(self, key: str) -> None:
+        """Hot-swap the key (kept only in memory and in the local .env)."""
+        self.s.openai_api_key = key
+        self._client = None
+
+    @staticmethod
+    def verify_key(key: str) -> tuple[str, str]:
+        """('valid'|'invalid'|'unverified', detail). A cheap authenticated call; never logs the key."""
+        try:
+            from openai import AuthenticationError, OpenAI
+            OpenAI(api_key=key, timeout=15).models.list()
+            return "valid", ""
+        except AuthenticationError:
+            return "invalid", "OpenAI rejected this key."
+        except Exception as e:
+            return "unverified", f"Could not reach OpenAI to check it ({type(e).__name__})."
 
     def _c(self):
         if not self.available:
-            raise AIUnavailable("OPENAI_API_KEY is not configured on the backend.")
+            raise AIUnavailable("No API key configured. Add one in Settings.")
         if self._client is None:
             from openai import OpenAI
             self._client = OpenAI(api_key=self.s.openai_api_key, timeout=60)

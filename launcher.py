@@ -10,7 +10,8 @@ import webbrowser
 from backend.app.paths import user_data_dir
 
 ENV_TEMPLATE = """# English Daily Trainer settings. Save this file, then close and reopen the app.
-# Your OpenAI API key (needed for speech, evaluation and AI features). Keep it private.
+# Your OpenAI API key (speech, evaluation, AI features). Easiest: paste it on the app's Settings page.
+# It stays on this computer only. Never share or upload this file.
 OPENAI_API_KEY=
 # Optional: a password if you will open the app from other devices.
 APP_PASSWORD=
@@ -59,8 +60,8 @@ def main() -> int:
     print(f" Settings:  {env}")
     print(f" Data:      {settings.data_dir}")
     if not settings.openai_api_key:
-        print(" NOTE: no OPENAI_API_KEY yet. Lessons open, but speech and AI evaluation")
-        print("       stay unavailable. Put your key in the settings file above.")
+        print(" NOTE: no API key yet. Open the Settings page in the app and paste your key.")
+        print("       Until then lessons open but speech and AI evaluation stay unavailable.")
     print(" Close this window to stop the app.")
     print("=" * 60)
     threading.Thread(target=lambda: (time.sleep(1.5), webbrowser.open(f"http://localhost:{port}/")), daemon=True).start()

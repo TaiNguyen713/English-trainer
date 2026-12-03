@@ -32,6 +32,7 @@ function show(page) {
   if (page === "room") renderRoom();
   if (page === "review") renderReview();
   if (page === "library") renderLibrary();
+  if (page === "settings") renderSettings();
   if (page === "mistakes") renderMistakes();
 }
 document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => show(b.dataset.page)));
@@ -66,7 +67,7 @@ async function renderDashboard() {
   const quota = plan?.quota ? Object.entries(plan.quota).map(([k, v]) => `${v} ${k}`).join(" + ") : "";
   el.innerHTML = `
     <div class="card"><h1>30 minutes today</h1>
-      ${ai && !ai.llm ? `<p class="fail">AI integration unavailable: ${esc(ai.reason)}. Grammar exercises and reviews still work; speaking evaluation, TTS and generation need the key.</p>` : ""}
+      ${ai && !ai.llm ? `<div class="item no"><b>No API key yet.</b> Grammar exercises, reviews and keyword search work now. The listen → speak → evaluate loop needs an OpenAI key. <div class="row" style="margin-top:8px"><button class="primary" id="addKey">Add API key</button></div></div>` : ""}
       ${plan ? `<h3>${esc(plan.weekday)} · ${esc(plan.label)} <span class="tag">${esc(plan.level)}</span></h3>
         <p class="muted small">Day ${plan.cycle_day} of the 30-day cycle ${quota ? "· plan: " + esc(quota) : ""}${plan.grammar_title ? "· topic: " + esc(plan.grammar_title) + " (chosen from your mistakes and review schedule)" : ""}</p>
         <div class="week">${(week?.days || []).map((d) => `<div class="day ${d.is_today ? "today" : ""} ${d.completed ? "done" : ""}">${d.weekday}<br>${d.lesson_type === "grammar" ? "Gr" : d.lesson_type === "review" ? "Rev" : "Conv"}${d.completed ? " ✓" : ""}</div>`).join("")}</div>` : ""}
@@ -95,6 +96,7 @@ async function renderDashboard() {
       <button class="secondary" id="start">Start free practice</button></div></details>
     <p class="muted small">${esc(prog.note || "")}</p>`;
   $("#continue")?.addEventListener("click", () => show("room"));
+  $("#addKey")?.addEventListener("click", () => show("settings"));
   $("#goReview")?.addEventListener("click", () => show("review"));
   $("#startToday")?.addEventListener("click", async () => {
     try {
@@ -483,6 +485,35 @@ async function renderLibrary() {
   };
   $("#sgo").onclick = search; $("#sq").onkeydown = (e) => e.key === "Enter" && search();
   if (busy) libTimer = setTimeout(() => !$("#page-library").hidden && renderLibrary(), 3000);
+}
+
+
+// ------------------------------------------------------------------ Settings
+async function renderSettings() {
+  const el = $("#page-settings");
+  let d;
+  try { d = await api("/settings"); } catch (e) { return fail(e); }
+  el.innerHTML = `<div class="card"><h2>OpenAI API key</h2>
+    <p>${d.key_set ? `Key saved: <b>${esc(d.key_hint)}</b> <span class="pass">✓</span>` : `<span class="fail">No key saved.</span> Speech, evaluation and AI features are off.`}</p>
+    <p class="muted small">${esc(d.storage)} It is written only to <code>${esc(d.env_file)}</code> on this computer, is not part of the code, and is never uploaded to Git.
+    Create a key at platform.openai.com → API keys. Usage is billed to your OpenAI account.</p>
+    <form id="kf" class="row"><input type="password" id="kin" autocomplete="off" placeholder="sk-…" style="flex:1;min-width:220px">
+      <button class="primary" id="ksave">${d.key_set ? "Replace key" : "Save key"}</button>
+      ${d.key_set ? `<button type="button" class="secondary" id="kdel">Remove key</button>` : ""}</form><div id="kmsg" class="small" style="margin-top:8px"></div></div>`;
+  $("#kf").onsubmit = async (ev) => {
+    ev.preventDefault(); const v = $("#kin").value.trim(); if (!v) return;
+    $("#ksave").disabled = true; $("#kmsg").textContent = "Checking the key with OpenAI…";
+    try {
+      const r = await api("/settings/key", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: v }) });
+      $("#kin").value = ""; state.status = await api("/status");
+      banner(r.verified ? "Key saved and verified. AI features are on." : "Key saved, but it could not be verified: " + r.warning, "info");
+      renderSettings();
+    } catch (e) { $("#kmsg").innerHTML = `<span class="fail">${esc(e.message)}</span>`; $("#ksave").disabled = false; }
+  };
+  $("#kdel")?.addEventListener("click", async () => {
+    if (!confirm("Remove the saved key from this computer?")) return;
+    try { await api("/settings/key", { method: "DELETE" }); state.status = await api("/status"); renderSettings(); } catch (e) { fail(e); }
+  });
 }
 
 // ------------------------------------------------------------ mistake notebook

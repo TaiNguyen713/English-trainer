@@ -13,7 +13,7 @@ from .ai import AIInvalidOutput, AIService, AIUnavailable
 from .config import Settings
 from .db import connect, init_db
 from .schemas import EvaluationPayload, ListeningIn, Scenario, SessionIn, WrittenIn
-from . import auth, library, phase2, srs, curriculum
+from . import auth, library, phase2, settings_api, srs, curriculum
 from .kb import KnowledgeBase
 from .paths import bundle_root
 from .scenarios import GROUND, generate_scenario
@@ -395,6 +395,7 @@ Return JSON exactly like: {{"grammar_score":0,"vocabulary_score":0,"relevance_sc
 
     phase2.register(app, settings, ai, db, err, session_view, insert_questions, kb)
     library.register(app, settings, kb, err)
+    settings_api.register(app, settings, ai, err)
 
     if FRONTEND.exists():
         app.mount("/", StaticFiles(directory=FRONTEND, html=True), name="frontend")

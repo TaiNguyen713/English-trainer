@@ -48,6 +48,15 @@ class FakeAI(AIService):
             raise AIUnavailable("down")
         return [self._vec(t) for t in texts]
 
+    verify_result = ("valid", "")
+
+    def verify_key(self, key):
+        return self.verify_result
+
+    def set_key(self, key):
+        self.s.openai_api_key = key
+        self.up = bool(key)
+
     def vs_create(self, name):
         if not self.up:
             raise AIUnavailable("down")

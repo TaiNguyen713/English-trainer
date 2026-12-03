@@ -10,6 +10,10 @@ Personas/pronunciation (Phase 4) and analytics/export (Phase 5) are **not built 
 ## Windows .exe
 `pyinstaller english_trainer.spec` builds a one-file app (`launcher.py` starts the server on 127.0.0.1 and opens the browser; settings/data in `%LOCALAPPDATA%\EnglishDailyTrainer`). PyInstaller cannot cross-compile, so the Windows build runs on GitHub Actions (`.github/workflows/build-windows.yml`, *Run workflow* or push a `v*` tag) and publishes `EnglishDailyTrainer-windows.zip`. The exe is unsigned, so SmartScreen shows a warning on first run. End-user steps: `windows/README-WINDOWS.txt`.
 
+## API key (stays local)
+Paste it on the app's **Settings** page (or put `OPENAI_API_KEY=` in `.env`). It is stored only in the local `.env` (`%LOCALAPPDATA%\EnglishDailyTrainer\.env` for the .exe), which is git-ignored; no endpoint ever returns it (only a masked hint), and a test fails if anything that looks like a key is committed. Changing it from another device requires `APP_PASSWORD`.
+Without a key: grammar exercises, spaced-repetition cards, keyword search of your books and the schedule work; the listen → speak → evaluate loop, TTS and AI generation do not.
+
 ## Run locally
 ```bash
 cd english-daily-trainer

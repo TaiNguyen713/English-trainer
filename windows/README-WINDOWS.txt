@@ -5,9 +5,11 @@ ENGLISH DAILY TRAINER — Windows
      Bấm "More info" -> "Run anyway".
    - Một cửa sổ đen (console) mở ra và trình duyệt tự mở http://localhost:8000.
      Đóng cửa sổ đen là tắt app.
-2. Lần đầu: mở file cài đặt  %LOCALAPPDATA%\EnglishDailyTrainer\.env  bằng Notepad,
-   dán OPENAI_API_KEY=... rồi lưu, đóng và mở lại app.
-   Không có key thì bài học vẫn mở nhưng giọng đọc, chấm bài và AI không hoạt động.
+2. Lần đầu: vào trang "Settings" trong app, dán OpenAI API key (sk-...) rồi bấm Save.
+   Key chỉ được lưu trên máy bạn, trong %LOCALAPPDATA%\EnglishDailyTrainer\.env,
+   không bao giờ gửi lên Git. Không cần mở lại app.
+   Chưa có key: bài ngữ pháp, thẻ ôn tập và tìm kiếm sách vẫn dùng được; vòng nghe-nói-chấm
+   (giọng đọc, ghi âm, chấm bài) cần key.
 3. Dữ liệu (tiến độ, bản ghi âm, sách) nằm trong %LOCALAPPDATA%\EnglishDailyTrainer\data.
    Muốn sao lưu thì copy thư mục này. Xoá file exe không làm mất dữ liệu.
 

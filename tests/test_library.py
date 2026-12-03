@@ -125,7 +125,7 @@ def test_without_api_key_local_still_works_and_openai_skipped_then_resynced(env)
     d = up(client, make_pdf(GRAMMAR), title="G").json()["document"]
     d = client.get(f"/api/library/documents/{d['id']}").json()
     assert d["status"] == "ready" and d["local_status"] == "indexed" and d["embedded"] == 0
-    assert d["openai_status"] == "skipped" and "OPENAI_API_KEY" in d["openai_note"]
+    assert d["openai_status"] == "skipped" and "Settings" in d["openai_note"]
     r = client.get("/api/library/search", params={"q": "articles singular nouns"}).json()
     assert r["results"] and r["backends_used"] == ["local"] and any("OpenAI search skipped" in n for n in r["notes"])
     ai.up = True   # key added later

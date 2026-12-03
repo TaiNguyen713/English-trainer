@@ -1,6 +1,7 @@
 import os
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Optional
 
 from .paths import FROZEN, bundle_root, user_data_dir
 
@@ -31,10 +32,15 @@ class Settings:
     kb_provider: str = "both"        # local | openai | both
     max_upload_mb: int = 200
     app_password: str = ""          # empty = no login (localhost only!)
+    env_file: Optional[Path] = None  # where the API key is stored (always local, git-ignored)
 
     @property
     def db_path(self) -> Path:
         return self.data_dir / "trainer.sqlite3"
+
+    @property
+    def env_path(self) -> Path:
+        return self.env_file or (self.data_dir / ".env")
 
     @property
     def library_dir(self) -> Path:
@@ -50,7 +56,8 @@ class Settings:
 
     @classmethod
     def from_env(cls) -> "Settings":
-        _load_dotenv((user_data_dir() if FROZEN else bundle_root()) / ".env")
+        env_file = Path(os.environ.get("ENV_FILE") or (user_data_dir() if FROZEN else bundle_root()) / ".env")
+        _load_dotenv(env_file)
         e = os.environ.get
         return cls(
             openai_api_key=e("OPENAI_API_KEY", ""),
@@ -65,4 +72,5 @@ class Settings:
             kb_provider=e("KB_PROVIDER", "both").lower(),
             max_upload_mb=int(e("MAX_UPLOAD_MB", "200")),
             app_password=e("APP_PASSWORD", ""),
+            env_file=env_file,
         )

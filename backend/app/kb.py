@@ -180,7 +180,7 @@ class KnowledgeBase:
         if d["status"] != "ready":
             return self.document(doc_id)
         if not self.ai.available:
-            self._set(doc_id, openai_status="skipped", openai_note="No OPENAI_API_KEY: only the local index is used. Re-sync after adding a key.")
+            self._set(doc_id, openai_status="skipped", openai_note="No API key: only the local index is used. Add a key in Settings, then re-index.")
             return self.document(doc_id)
         try:
             parsed = parsed or parse_document(Path(d["path"]))
