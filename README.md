@@ -5,7 +5,7 @@
 **Phase 3:** Knowledge Library (PDF/DOCX/TXT → parse → chunk → local index **and** OpenAI vector store, cited retrieval, lesson grounding).
 Personas/pronunciation (Phase 4) and analytics/export (Phase 5) are **not built yet**.
 
-> **Học trên điện thoại / tablet / laptop:** xem [DEPLOY.md](DEPLOY.md) (HTTPS, mật khẩu, PWA, Docker).
+> **Học trên điện thoại / tablet / laptop / web:** xem [DEPLOY.md](DEPLOY.md) (HTTPS, mật khẩu, PWA, Docker, Render/Fly.io).
 
 ## Windows .exe
 `pyinstaller english_trainer.spec` builds a one-file app (`launcher.py` starts the server on 127.0.0.1 and opens the browser; settings/data in `%LOCALAPPDATA%\EnglishDailyTrainer`). PyInstaller cannot cross-compile, so the Windows build runs on GitHub Actions (`.github/workflows/build-windows.yml`, *Run workflow* or push a `v*` tag) and publishes `EnglishDailyTrainer-windows.zip`. The exe is unsigned, so SmartScreen shows a warning on first run. End-user steps: `windows/README-WINDOWS.txt`.

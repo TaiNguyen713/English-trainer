@@ -1,0 +1,24 @@
+# Render Blueprint: New + -> Blueprint -> pick this repo. You will be asked for OPENAI_API_KEY.
+# A persistent disk keeps your progress, recordings and books, and needs a paid instance (the free tier has no disk and sleeps).
+services:
+  - type: web
+    name: english-daily-trainer
+    runtime: docker
+    plan: starter
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: OPENAI_API_KEY
+        sync: false            # you type it in the Render dashboard; it is never stored in Git
+      - key: APP_PASSWORD
+        generateValue: true    # Render creates a random password; read it in the dashboard's Environment tab
+      - key: REQUIRE_AUTH
+        value: "true"
+      - key: DATA_DIR
+        value: /data
+      - key: ENV_FILE
+        value: /data/.env
+    disk:
+      name: trainer-data
+      mountPath: /data
+      sizeGB: 5

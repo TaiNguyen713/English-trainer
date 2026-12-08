@@ -58,3 +58,14 @@ def test_no_password_means_open(env):
     client_, *_ = env
     assert client_.get("/api/progress").status_code == 200
     assert client_.get("/api/auth/me").json() == {"auth_required": False, "authenticated": True}
+
+
+def test_web_mode_refuses_to_start_without_password(tmp_path):
+    import pytest
+    s = Settings(data_dir=tmp_path, require_auth=True, app_password="")
+    with pytest.raises(RuntimeError, match="APP_PASSWORD"):
+        create_app(s, FakeAI(s))
+    ok = create_app(Settings(data_dir=tmp_path, require_auth=True, app_password="x"), FakeAI(s))
+    c = TestClient(ok)
+    assert c.get("/healthz").json() == {"ok": True}          # health checks work without logging in
+    assert c.get("/api/progress").status_code == 401

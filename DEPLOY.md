@@ -28,6 +28,22 @@ docker compose up -d --build
 ```
 Caddy tự lấy chứng chỉ HTTPS. Dữ liệu nằm trong volume `app-data`. Sao lưu: `docker compose cp app:/data ./backup` (làm định kỳ).
 
+## Cách D: đưa lên web (dùng mọi nơi, không cần bật laptop)
+Repo đã có sẵn cấu hình cho **Render** (`render.yaml`) và **Fly.io** (`fly.toml`). Ở chế độ web (`REQUIRE_AUTH=true`) app **từ chối khởi động nếu chưa đặt `APP_PASSWORD`**, để không ai vào được và dùng key OpenAI của bạn.
+
+**Render (dễ nhất, bấm trên web):**
+1. Đăng ký render.com và kết nối tài khoản GitHub.
+2. *New +* → *Blueprint* → chọn repo `English-trainer`. Render đọc `render.yaml`.
+3. Khi được hỏi, dán `OPENAI_API_KEY`. `APP_PASSWORD` được Render tự tạo ngẫu nhiên: xem ở tab *Environment* của dịch vụ.
+4. Đợi deploy xong rồi mở địa chỉ `https://…onrender.com`, đăng nhập bằng `APP_PASSWORD`, rồi *Thêm vào Màn hình chính* trên điện thoại/iPad.
+- Cần gói trả phí vì tiến độ, bản ghi âm và sách phải nằm trên ổ đĩa lâu dài (`/data`). Gói miễn phí không có ổ đĩa và tự ngủ, nên mất dữ liệu. Xem bảng giá hiện hành của Render (thường vài USD đến khoảng 10 USD mỗi tháng).
+
+**Fly.io:** làm theo 3 dòng lệnh ở đầu `fly.toml` (`fly launch`, `fly volumes create`, `fly secrets set …`, `fly deploy`).
+
+**Về key trên web:** key nằm trong biến môi trường bí mật của nhà cung cấp, không nằm trong Git. Muốn đổi key, hãy đổi ở bảng điều khiển của Render/Fly (biến môi trường luôn được ưu tiên hơn trang Settings sau khi khởi động lại). Trang Settings vẫn dùng được nhưng thay đổi có thể bị biến môi trường ghi đè.
+
+**Giới hạn:** đây là app **một người học**: một mật khẩu, một bộ tiến độ chung. Nếu hai người dùng chung địa chỉ thì họ dùng chung tiến độ và chung chi phí OpenAI. Chưa có tài khoản riêng cho từng người.
+
 ## Cài như một ứng dụng (PWA)
 - **iPhone/iPad (Safari):** Chia sẻ → *Thêm vào Màn hình chính*.
 - **Android (Chrome):** menu ⋮ → *Cài đặt ứng dụng*.
@@ -37,5 +53,5 @@ Lần đầu bấm ghi âm, trình duyệt sẽ hỏi quyền microphone. Cho ph
 
 ## Đã kiểm tra và chưa kiểm tra
 - Đã kiểm tra: đăng nhập/đăng xuất, giới hạn thử mật khẩu, bố cục trên iPhone 13, iPad và laptop (giả lập), service worker và manifest, không tràn ngang, nút bấm đủ lớn.
-- **Chưa kiểm tra:** Docker/Compose/Caddy (môi trường dựng code không có Docker), lệnh Tailscale/Cloudflare, ghi âm trên iPhone/iPad thật (chỉ giả lập trình duyệt). Hãy thử một buổi ngắn trên thiết bị thật trước khi phụ thuộc vào nó.
+- **Chưa kiểm tra:** việc deploy thật lên Render/Fly (cần tài khoản của bạn; mình chỉ chạy thử lệnh khởi động của container ở máy cục bộ), Docker/Compose/Caddy (môi trường dựng code không có Docker), lệnh Tailscale/Cloudflare, ghi âm trên iPhone/iPad thật (chỉ giả lập trình duyệt). Hãy thử một buổi ngắn trên thiết bị thật trước khi phụ thuộc vào nó.
 - App cần mạng để học (AI, TTS, ghi âm gửi lên server). Service worker chỉ giúp mở giao diện nhanh, không chạy offline.

@@ -32,6 +32,7 @@ class Settings:
     kb_provider: str = "both"        # local | openai | both
     max_upload_mb: int = 200
     app_password: str = ""          # empty = no login (localhost only!)
+    require_auth: bool = False       # web deployments: refuse to start without APP_PASSWORD
     env_file: Optional[Path] = None  # where the API key is stored (always local, git-ignored)
 
     @property
@@ -72,5 +73,6 @@ class Settings:
             kb_provider=e("KB_PROVIDER", "both").lower(),
             max_upload_mb=int(e("MAX_UPLOAD_MB", "200")),
             app_password=e("APP_PASSWORD", ""),
+            require_auth=e("REQUIRE_AUTH", "false").lower() == "true",
             env_file=env_file,
         )

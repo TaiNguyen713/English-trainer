@@ -26,6 +26,9 @@ MAX_AUDIO_BYTES = 25 * 1024 * 1024
 
 def create_app(settings: Optional[Settings] = None, ai: Optional[AIService] = None) -> FastAPI:
     settings = settings or Settings.from_env()
+    if settings.require_auth and not settings.app_password:
+        # Fail closed: a public deployment without a password would expose your OpenAI key to anyone.
+        raise RuntimeError("REQUIRE_AUTH is on but APP_PASSWORD is empty. Set APP_PASSWORD before starting.")
     ai = ai or AIService(settings)
     settings.audio_dir.mkdir(parents=True, exist_ok=True)
     init_db(settings.db_path)
@@ -118,6 +121,10 @@ def create_app(settings: Optional[Settings] = None, ai: Optional[AIService] = No
         return c.execute("SELECT * FROM attempts WHERE question_id=? ORDER BY attempt_number DESC LIMIT 1", (qid,)).fetchone()
 
     # ------------------------------------------------------------- status
+    @app.get("/healthz")
+    def healthz():
+        return {"ok": True}
+
     @app.get("/api/status")
     def status():
         return {"ai": ai.status(), "max_attempts": settings.max_attempts, "retain_audio": settings.retain_audio}
