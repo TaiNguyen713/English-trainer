@@ -200,26 +200,31 @@ function stage1(el, q) {
     <label class="small muted">YOUR TRANSCRIPTION</label>
     <textarea id="typed" placeholder="Type what you heard…"></textarea>
     <div class="row" style="margin-top:12px"><button class="primary" id="go">Evaluate listening accuracy</button></div>`;
-  let audio;
-  $("#play").onclick = async () => {
-    const rate = parseFloat($("#speed").value);
-    try {
-      if (!audio) {
-        const res = await fetch(`/api/questions/${q.id}/audio`);
-        if (!res.ok) throw new Error("tts");
-        audio = new Audio(URL.createObjectURL(await res.blob()));
-      }
-      audio.playbackRate = rate; audio.currentTime = 0; await audio.play();
-      $("#audioNote").textContent = "";
-    } catch (e) {
-      // Browser TTS is a labelled fallback only; it needs the question text from the server.
-      const t = await api(`/questions/${q.id}/fallback-text`).catch(() => null);
-      $("#audioNote").textContent = "High-quality TTS unavailable (" + (state.status?.ai?.reason || "server error") + "). Browser voice fallback not possible without server text.";
-      if (t?.text && "speechSynthesis" in window) {
-        const u = new SpeechSynthesisUtterance(t.text); u.lang = "en-US"; u.rate = rate; speechSynthesis.speak(u);
-        $("#audioNote").textContent = "Using browser voice (fallback — quality and accent vary).";
-      }
+  // iOS Safari only allows play() inside the tap itself, so the <audio> element streams straight
+  // from the server (no fetch-then-play) and play() is called synchronously in the click handler.
+  let audio, usedFallback = false;
+  const rate = () => parseFloat($("#speed").value);
+  const fallback = async (why) => {
+    if (usedFallback) return; usedFallback = true;
+    const t = await api(`/questions/${q.id}/fallback-text`).catch(() => null);
+    $("#audioNote").textContent = "High-quality voice unavailable (" + why + ").";
+    if (t?.text && "speechSynthesis" in window) {
+      const u = new SpeechSynthesisUtterance(t.text); u.lang = "en-US"; u.rate = rate(); speechSynthesis.speak(u);
+      $("#audioNote").textContent = "Using the browser voice as a fallback — quality and accent vary.";
     }
+    usedFallback = false;
+  };
+  $("#play").onclick = () => {
+    if (!audio) {
+      audio = new Audio(`/api/questions/${q.id}/audio`);
+      audio.preload = "auto";
+      audio.addEventListener("error", () => fallback(state.status?.ai?.reason || "could not load the audio"));
+      audio.addEventListener("loadedmetadata", () => { audio.playbackRate = rate(); });
+      audio.addEventListener("playing", () => { $("#audioNote").textContent = ""; });
+    }
+    audio.playbackRate = rate(); audio.currentTime = 0;
+    const p = audio.play();
+    if (p && p.catch) p.catch((e) => { if (e.name === "NotAllowedError") $("#audioNote").textContent = "Tap Play again to start the audio."; });
   };
   $("#go").onclick = async () => {
     const typed = $("#typed").value.trim();

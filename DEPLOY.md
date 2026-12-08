@@ -44,6 +44,13 @@ Repo đã có sẵn cấu hình cho **Render** (`render.yaml`) và **Fly.io** (`
 
 **Giới hạn:** đây là app **một người học**: một mật khẩu, một bộ tiến độ chung. Nếu hai người dùng chung địa chỉ thì họ dùng chung tiến độ và chung chi phí OpenAI. Chưa có tài khoản riêng cho từng người.
 
+## iPhone (Safari) — checklist
+1. Tailscale (App Store) đăng nhập cùng tài khoản với máy tính, bật VPN trong app.
+2. Mở địa chỉ `https://….ts.net` bằng **Safari** (không phải trình duyệt nhúng trong app khác).
+3. Lần đầu bấm ghi âm → **Cho phép** micro. Nếu lỡ chọn Không cho phép: Cài đặt → Safari → Micro (hoặc Cài đặt → Quyền riêng tư → Micro) → bật lại.
+4. Bấm **Play** để nghe câu hỏi (iOS chỉ phát âm thanh sau khi bạn chạm). Công tắc im lặng (silent switch) và âm lượng đa phương tiện có thể làm không nghe thấy gì.
+5. Muốn mở toàn màn hình: Chia sẻ → *Thêm vào Màn hình chính*. Nếu app đó hỏi lại quyền micro mỗi lần, dùng thẳng Safari.
+
 ## Cài như một ứng dụng (PWA)
 - **iPhone/iPad (Safari):** Chia sẻ → *Thêm vào Màn hình chính*.
 - **Android (Chrome):** menu ⋮ → *Cài đặt ứng dụng*.
